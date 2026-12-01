@@ -4,6 +4,7 @@ class Playfield {
   field int numBlockWidth;
   field int numBlockHeight;
   field int blockSize;
+  field int numBlocks;
   // int[4]
   field Array activeTetromino;
 
@@ -14,8 +15,8 @@ class Playfield {
     let numBlockWidth = 10;
     let numBlockHeight = 20;
     let blockSize = 12;
-    let arrSize = numBlockWidth * numBlockHeight;
-    let blockStates = Array.new(arrSize);
+    let numBlocks = numBlockWidth * numBlockHeight;
+    let blockStates = Array.new(numBlocks);
     let activeTetromino = Array.new(4);
     let activeTetromino[0] = 0;
     let activeTetromino[1] = 1;
@@ -23,7 +24,7 @@ class Playfield {
     let activeTetromino[3] = numBlockWidth + 1;
 
     let i = 0;
-    while (i < arrSize) {
+    while (i < numBlocks) {
       let blockStates[i] = false;
       let i = i + 1;
     }
@@ -44,6 +45,33 @@ class Playfield {
 
   method void update() {
     var int i;
+    var boolean reachGround;
+
+    let reachGround = false;
+    let i = 0;
+    while (i < 4) {
+      if (~((activeTetromino[i] + numBlockWidth) < numBlocks)) {
+        let reachGround = true;
+      }
+      if (blockStates[activeTetromino[i] + numBlockWidth]) {
+        let reachGround = true;
+      }
+      let i = i + 1;
+    }
+
+    if (reachGround) {
+      let i = 0;
+      while (i < 4) {
+        let blockStates[activeTetromino[i]] = true;
+        let i = i + 1;
+      }
+
+      let activeTetromino[0] = 0;
+      let activeTetromino[1] = 1;
+      let activeTetromino[2] = numBlockWidth;
+      let activeTetromino[3] = numBlockWidth + 1;
+      return;
+    }
 
     let i = 0;
     while (i < 4) {
