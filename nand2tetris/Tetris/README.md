@@ -1,0 +1,5 @@
+- [ ] grid. occupied / unoccupied blocks.
+- [ ] tetromino collision detection
+- [ ] tetromino velocity
+- [ ] tetromino starting location
+- [ ] tetromino different shapes

@@ -1,5 +1,5 @@
 function Playfield.new 2
-push constant 6
+push constant 5
 call Memory.alloc 1
 pop pointer 0
 push constant 10
@@ -11,15 +11,13 @@ pop this 3
 push this 1
 push this 2
 call Math.multiply 2
-pop this 4
-push this 4
 call Array.new 1
 pop this 0
 push constant 4
 call Array.new 1
-pop this 5
+pop this 4
 push constant 0
-push this 5
+push this 4
 add
 push constant 0
 pop temp 0
@@ -27,7 +25,7 @@ pop pointer 1
 push temp 0
 pop that 0
 push constant 1
-push this 5
+push this 4
 add
 push constant 1
 pop temp 0
@@ -35,7 +33,7 @@ pop pointer 1
 push temp 0
 pop that 0
 push constant 2
-push this 5
+push this 4
 add
 push this 1
 pop temp 0
@@ -43,7 +41,7 @@ pop pointer 1
 push temp 0
 pop that 0
 push constant 3
-push this 5
+push this 4
 add
 push this 1
 push constant 1
@@ -56,7 +54,9 @@ push constant 0
 pop local 0
 label WHILE_EXP0
 push local 0
-push this 4
+push this 1
+push this 2
+call Math.multiply 2
 lt
 not
 if-goto WHILE_END0
@@ -76,19 +76,55 @@ goto WHILE_EXP0
 label WHILE_END0
 push pointer 0
 return
-function Playfield.drawBlock 0
-push argument 3
+function Playfield.unflattenY 0
+push argument 0
+pop pointer 0
+push argument 1
+push this 1
+call Math.divide 2
+return
+function Playfield.unflattenX 0
+push argument 0
+pop pointer 0
+push argument 1
+push argument 1
+push this 1
+call Math.divide 2
+push this 1
+call Math.multiply 2
+sub
+return
+function Playfield.drawBlock 4
+push argument 0
+pop pointer 0
+push pointer 0
+push argument 1
+call Playfield.unflattenX 2
+pop local 0
+push pointer 0
+push argument 1
+call Playfield.unflattenY 2
+pop local 1
+push local 0
+push this 3
+call Math.multiply 2
+pop local 2
+push local 1
+push this 3
+call Math.multiply 2
+pop local 3
+push argument 2
 call Screen.setColor 1
 pop temp 0
-push argument 0
-push argument 1
-push argument 0
-push argument 2
+push local 2
+push local 3
+push local 2
+push this 3
 add
 push constant 1
 sub
-push argument 1
-push argument 2
+push local 3
+push this 3
 add
 push constant 1
 sub
@@ -97,57 +133,57 @@ pop temp 0
 push constant 0
 call Screen.setColor 1
 pop temp 0
-push argument 0
-push argument 1
-push argument 0
-push argument 2
+push local 2
+push local 3
+push local 2
+push this 3
 add
 push constant 1
 sub
-push argument 1
+push local 3
 call Screen.drawLine 4
 pop temp 0
-push argument 0
-push argument 1
-push argument 0
-push argument 1
-push argument 2
-add
-push constant 1
-sub
-call Screen.drawLine 4
-pop temp 0
-push argument 0
-push argument 2
-add
-push constant 1
-sub
-push argument 1
-push argument 0
-push argument 2
-add
-push constant 1
-sub
-push argument 1
-push argument 2
+push local 2
+push local 3
+push local 2
+push local 3
+push this 3
 add
 push constant 1
 sub
 call Screen.drawLine 4
 pop temp 0
-push argument 0
-push argument 1
-push argument 2
+push local 2
+push this 3
 add
 push constant 1
 sub
-push argument 0
-push argument 2
+push local 3
+push local 2
+push this 3
 add
 push constant 1
 sub
-push argument 1
-push argument 2
+push local 3
+push this 3
+add
+push constant 1
+sub
+call Screen.drawLine 4
+pop temp 0
+push local 2
+push local 3
+push this 3
+add
+push constant 1
+sub
+push local 2
+push this 3
+add
+push constant 1
+sub
+push local 3
+push this 3
 add
 push constant 1
 sub
@@ -169,13 +205,15 @@ lt
 not
 if-goto WHILE_END0
 push local 0
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
 push this 1
 add
-push this 4
+push this 2
+push this 1
+call Math.multiply 2
 lt
 not
 if-goto IF_TRUE0
@@ -186,7 +224,7 @@ not
 pop local 1
 label IF_FALSE0
 push local 0
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
@@ -222,7 +260,7 @@ lt
 not
 if-goto WHILE_END1
 push local 0
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
@@ -241,7 +279,7 @@ pop local 0
 goto WHILE_EXP1
 label WHILE_END1
 push constant 0
-push this 5
+push this 4
 add
 push constant 0
 pop temp 0
@@ -249,7 +287,7 @@ pop pointer 1
 push temp 0
 pop that 0
 push constant 1
-push this 5
+push this 4
 add
 push constant 1
 pop temp 0
@@ -257,7 +295,7 @@ pop pointer 1
 push temp 0
 pop that 0
 push constant 2
-push this 5
+push this 4
 add
 push this 1
 pop temp 0
@@ -265,7 +303,7 @@ pop pointer 1
 push temp 0
 pop that 0
 push constant 3
-push this 5
+push this 4
 add
 push this 1
 push constant 1
@@ -286,10 +324,10 @@ lt
 not
 if-goto WHILE_END2
 push local 0
-push this 5
+push this 4
 add
 push local 0
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
@@ -307,7 +345,7 @@ goto WHILE_EXP2
 label WHILE_END2
 push constant 0
 return
-function Playfield.render 4
+function Playfield.render 2
 push argument 0
 pop pointer 0
 push constant 0
@@ -315,58 +353,46 @@ pop local 0
 label WHILE_EXP0
 push local 0
 push this 2
+push this 1
+call Math.multiply 2
 lt
 not
 if-goto WHILE_END0
-push constant 0
-pop local 1
-label WHILE_EXP1
-push local 1
-push this 1
-lt
-not
-if-goto WHILE_END1
 push local 0
-push this 1
-call Math.multiply 2
-push local 1
-add
-pop local 2
-push local 2
 push this 0
 add
 pop pointer 1
 push that 0
-pop local 3
+pop local 1
 push constant 0
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
-push local 2
+push local 0
 eq
 push constant 1
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
-push local 2
+push local 0
 eq
 or
 push constant 2
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
-push local 2
+push local 0
 eq
 or
 push constant 3
-push this 5
+push this 4
 add
 pop pointer 1
 push that 0
-push local 2
+push local 0
 eq
 or
 if-goto IF_TRUE0
@@ -374,24 +400,13 @@ goto IF_FALSE0
 label IF_TRUE0
 push constant 0
 not
-pop local 3
-label IF_FALSE0
-push local 1
-push this 3
-call Math.multiply 2
-push local 0
-push this 3
-call Math.multiply 2
-push this 3
-push local 3
-call Playfield.drawBlock 4
-pop temp 0
-push local 1
-push constant 1
-add
 pop local 1
-goto WHILE_EXP1
-label WHILE_END1
+label IF_FALSE0
+push pointer 0
+push local 0
+push local 1
+call Playfield.drawBlock 3
+pop temp 0
 push local 0
 push constant 1
 add

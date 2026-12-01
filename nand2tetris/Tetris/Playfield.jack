@@ -1,10 +1,9 @@
 class Playfield {
-  // bool[numBlockHeight * numBlockWidth]
+  // bool[rows * cols]
   field Array blockStates;
-  field int numBlockWidth;
-  field int numBlockHeight;
+  field int cols;
+  field int rows;
   field int blockSize;
-  field int numBlocks;
   // int[4]
   field Array activeTetromino;
 
@@ -12,19 +11,18 @@ class Playfield {
     var int i;
     var int arrSize;
 
-    let numBlockWidth = 10;
-    let numBlockHeight = 20;
+    let cols = 10;
+    let rows = 20;
     let blockSize = 12;
-    let numBlocks = numBlockWidth * numBlockHeight;
-    let blockStates = Array.new(numBlocks);
+    let blockStates = Array.new(cols * rows);
     let activeTetromino = Array.new(4);
     let activeTetromino[0] = 0;
     let activeTetromino[1] = 1;
-    let activeTetromino[2] = numBlockWidth;
-    let activeTetromino[3] = numBlockWidth + 1;
+    let activeTetromino[2] = cols;
+    let activeTetromino[3] = cols + 1;
 
     let i = 0;
-    while (i < numBlocks) {
+    while (i < (cols * rows)) {
       let blockStates[i] = false;
       let i = i + 1;
     }
@@ -32,14 +30,28 @@ class Playfield {
     return this;
   }
 
-  function void drawBlock(int x, int y, int size, boolean color) {
+  method int unflattenY(int flatIdx) {
+    return flatIdx / cols;
+  }
+
+  method int unflattenX(int flatIdx) {
+    return flatIdx - ((flatIdx / cols) * cols);
+  }
+
+  method void drawBlock(int idx, boolean color) {
+    var int x, y, screenX, screenY;
+    let x = unflattenX(idx);
+    let y = unflattenY(idx);
+    let screenX = x * blockSize;
+    let screenY = y * blockSize;
+
     do Screen.setColor(color);
-    do Screen.drawRectangle(x, y, x + size - 1, y + size - 1);
+    do Screen.drawRectangle(screenX, screenY, screenX + blockSize - 1, screenY + blockSize - 1);
     do Screen.setColor(false);
-    do Screen.drawLine(x, y, x + size - 1, y);
-    do Screen.drawLine(x, y, x, y + size - 1);
-    do Screen.drawLine(x + size - 1, y, x + size - 1, y + size - 1);
-    do Screen.drawLine(x, y + size - 1, x + size - 1, y + size - 1);
+    do Screen.drawLine(screenX, screenY, screenX + blockSize - 1, screenY);
+    do Screen.drawLine(screenX, screenY, screenX, screenY + blockSize - 1);
+    do Screen.drawLine(screenX + blockSize - 1, screenY, screenX + blockSize - 1, screenY + blockSize - 1);
+    do Screen.drawLine(screenX, screenY + blockSize - 1, screenX + blockSize - 1, screenY + blockSize - 1);
     return;
   }
 
@@ -50,10 +62,10 @@ class Playfield {
     let reachGround = false;
     let i = 0;
     while (i < 4) {
-      if (~((activeTetromino[i] + numBlockWidth) < numBlocks)) {
+      if (~((activeTetromino[i] + cols) < (rows * cols))) {
         let reachGround = true;
       }
-      if (blockStates[activeTetromino[i] + numBlockWidth]) {
+      if (blockStates[activeTetromino[i] + cols]) {
         let reachGround = true;
       }
       let i = i + 1;
@@ -68,14 +80,14 @@ class Playfield {
 
       let activeTetromino[0] = 0;
       let activeTetromino[1] = 1;
-      let activeTetromino[2] = numBlockWidth;
-      let activeTetromino[3] = numBlockWidth + 1;
+      let activeTetromino[2] = cols;
+      let activeTetromino[3] = cols + 1;
       return;
     }
 
     let i = 0;
     while (i < 4) {
-      let activeTetromino[i] = activeTetromino[i] + numBlockWidth;
+      let activeTetromino[i] = activeTetromino[i] + cols;
       let i = i + 1;
     }
     return;
@@ -83,23 +95,15 @@ class Playfield {
 
   method void render() {
     var int i;
-    var int j;
-    var int blockIdx;
     var boolean blockColor;
 
     let i = 0;
-    while (i < numBlockHeight) {
-      let j = 0;
-      while (j < numBlockWidth) {
-        let blockIdx = ((i * numBlockWidth) + j);
-        let blockColor = blockStates[blockIdx];
-        if ((activeTetromino[0] = blockIdx) | (activeTetromino[1] = blockIdx) | (activeTetromino[2] = blockIdx) | (activeTetromino[3] = blockIdx)) {
-          let blockColor = true;
-        }
-        
-        do Playfield.drawBlock(j * blockSize, i * blockSize, blockSize, blockColor);
-        let j = j + 1;
+    while (i < (rows * cols)) {
+      let blockColor = blockStates[i];
+      if ((activeTetromino[0] = i) | (activeTetromino[1] = i) | (activeTetromino[2] = i) | (activeTetromino[3] = i)) {
+        let blockColor = true;
       }
+      do drawBlock(i, blockColor);
       let i = i + 1;
     }
 
