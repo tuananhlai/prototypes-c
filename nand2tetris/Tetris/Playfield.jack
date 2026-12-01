@@ -1,9 +1,11 @@
 class Playfield {
-  // bool[]
+  // bool[numBlockHeight * numBlockWidth]
   field Array blockStates;
   field int numBlockWidth;
   field int numBlockHeight;
   field int blockSize;
+  // int[4]
+  field Array activeTetromino;
 
   constructor Playfield new() {
     var int i;
@@ -14,27 +16,23 @@ class Playfield {
     let blockSize = 12;
     let arrSize = numBlockWidth * numBlockHeight;
     let blockStates = Array.new(arrSize);
+    let activeTetromino = Array.new(4);
+    let activeTetromino[0] = 0;
+    let activeTetromino[1] = 1;
+    let activeTetromino[2] = numBlockWidth;
+    let activeTetromino[3] = numBlockWidth + 1;
 
     let i = 0;
     while (i < arrSize) {
-      let blockStates[i] = true;
+      let blockStates[i] = false;
       let i = i + 1;
     }
 
     return this;
   }
 
-  function void drawUnfilledRectangle(int x1, int y1, int x2, int y2, int borderWidth) {
-    do Screen.setColor(true);
-    do Screen.drawLine(x1, y1, x2, y1);
-    do Screen.drawLine(x1, y1, x1, y2);
-    do Screen.drawLine(x2, y1, x2, y2);
-    do Screen.drawLine(x1, y2, x2, y2);
-    return;
-  }
-
-  function void drawBlock(int x, int y, int size) {
-    do Screen.setColor(true);
+  function void drawBlock(int x, int y, int size, boolean color) {
+    do Screen.setColor(color);
     do Screen.drawRectangle(x, y, x + size - 1, y + size - 1);
     do Screen.setColor(false);
     do Screen.drawLine(x, y, x + size - 1, y);
@@ -44,19 +42,34 @@ class Playfield {
     return;
   }
 
+  method void update() {
+    var int i;
+
+    let i = 0;
+    while (i < 4) {
+      let activeTetromino[i] = activeTetromino[i] + numBlockWidth;
+      let i = i + 1;
+    }
+    return;
+  }
+
   method void render() {
     var int i;
     var int j;
     var int blockIdx;
+    var boolean blockColor;
 
     let i = 0;
     while (i < numBlockHeight) {
       let j = 0;
       while (j < numBlockWidth) {
         let blockIdx = ((i * numBlockWidth) + j);
-
-        do Screen.setColor(blockStates[blockIdx]);
-        do Playfield.drawBlock(j * blockSize, i * blockSize, blockSize);
+        let blockColor = blockStates[blockIdx];
+        if ((activeTetromino[0] = blockIdx) | (activeTetromino[1] = blockIdx) | (activeTetromino[2] = blockIdx) | (activeTetromino[3] = blockIdx)) {
+          let blockColor = true;
+        }
+        
+        do Playfield.drawBlock(j * blockSize, i * blockSize, blockSize, blockColor);
         let j = j + 1;
       }
       let i = i + 1;
