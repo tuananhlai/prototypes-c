@@ -1,12 +1,26 @@
 class Playfield {
-  // TODO: initialize this static variable.
-  static int BLOCK_WIDTH;
-  field int x;
-  field int y;
+  // bool[]
+  field Array blockStates;
+  field int numBlockWidth;
+  field int numBlockHeight;
+  field int blockSize;
 
-  constructor Playfield new(int ax, int ay) {
-    let x = ax;
-    let y = ay;
+  constructor Playfield new() {
+    var int i;
+    var int arrSize;
+
+    let numBlockWidth = 10;
+    let numBlockHeight = 20;
+    let blockSize = 12;
+    let arrSize = numBlockWidth * numBlockHeight;
+    let blockStates = Array.new(arrSize);
+
+    let i = 0;
+    while (i < arrSize) {
+      let blockStates[i] = true;
+      let i = i + 1;
+    }
+
     return this;
   }
 
@@ -19,7 +33,35 @@ class Playfield {
     return;
   }
 
+  function void drawBlock(int x, int y, int size) {
+    do Screen.setColor(true);
+    do Screen.drawRectangle(x, y, x + size - 1, y + size - 1);
+    do Screen.setColor(false);
+    do Screen.drawLine(x, y, x + size - 1, y);
+    do Screen.drawLine(x, y, x, y + size - 1);
+    do Screen.drawLine(x + size - 1, y, x + size - 1, y + size - 1);
+    do Screen.drawLine(x, y + size - 1, x + size - 1, y + size - 1);
+    return;
+  }
+
   method void render() {
+    var int i;
+    var int j;
+    var int blockIdx;
+
+    let i = 0;
+    while (i < numBlockHeight) {
+      let j = 0;
+      while (j < numBlockWidth) {
+        let blockIdx = ((i * numBlockWidth) + j);
+
+        do Screen.setColor(blockStates[blockIdx]);
+        do Playfield.drawBlock(j * blockSize, i * blockSize, blockSize);
+        let j = j + 1;
+      }
+      let i = i + 1;
+    }
+
     return;
   }
 }
