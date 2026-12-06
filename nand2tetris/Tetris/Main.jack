@@ -9,7 +9,6 @@ class Main {
     let i = 0;
 
     while (i < numIters) {
-      do Sys.wait(500);
       do pf.update();
       do pf.render(); 
       let i = i + 1;

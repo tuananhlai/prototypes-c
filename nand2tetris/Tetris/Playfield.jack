@@ -6,6 +6,7 @@ class Playfield {
   field int blockSize;
   // int[4]
   field Array activeTetromino;
+  field int busyWaitVar;
 
   constructor Playfield new() {
     var int i;
@@ -16,10 +17,12 @@ class Playfield {
     let blockSize = 12;
     let blockStates = Array.new(cols * rows);
     let activeTetromino = Array.new(4);
-    let activeTetromino[0] = 0;
-    let activeTetromino[1] = 1;
-    let activeTetromino[2] = cols;
-    let activeTetromino[3] = cols + 1;
+    let activeTetromino[0] = 4;
+    let activeTetromino[1] = 5;
+    let activeTetromino[2] = activeTetromino[0] + cols;
+    let activeTetromino[3] = activeTetromino[1] + cols;
+
+    let busyWaitVar = 0;
 
     let i = 0;
     while (i < (cols * rows)) {
@@ -57,39 +60,56 @@ class Playfield {
 
   method void update() {
     var int i;
-    var boolean reachGround;
+    var bool collided;
+    var int dx;
+    var char key;
 
-    let reachGround = false;
-    let i = 0;
-    while (i < 4) {
-      if (~((activeTetromino[i] + cols) < (rows * cols))) {
-        let reachGround = true;
-      }
-      if (blockStates[activeTetromino[i] + cols]) {
-        let reachGround = true;
-      }
-      let i = i + 1;
+    let key = Keyboard.keyPressed();
+    // left arrow
+    if (key = 130) {
+      let activeTetromino[0] = activeTetromino[0] - 1;
+      let activeTetromino[1] = activeTetromino[1] - 1;
+      let activeTetromino[2] = activeTetromino[2] - 1;
+      let activeTetromino[3] = activeTetromino[3] - 1;
+    }
+    // right arrow
+    if (key = 132) {
+      let activeTetromino[0] = activeTetromino[0] + 1;
+      let activeTetromino[1] = activeTetromino[1] + 1;
+      let activeTetromino[2] = activeTetromino[2] + 1;
+      let activeTetromino[3] = activeTetromino[3] + 1;
     }
 
-    if (reachGround) {
-      let i = 0;
-      while (i < 4) {
-        let blockStates[activeTetromino[i]] = true;
-        let i = i + 1;
-      }
-
-      let activeTetromino[0] = 0;
-      let activeTetromino[1] = 1;
-      let activeTetromino[2] = cols;
-      let activeTetromino[3] = cols + 1;
+    // control tetromino's velocity
+    let busyWaitVar = busyWaitVar + 1;
+    if (busyWaitVar < 6) {
       return;
     }
+    let busyWaitVar = 0;
 
+    let collided = false;
     let i = 0;
     while (i < 4) {
       let activeTetromino[i] = activeTetromino[i] + cols;
+      if (blockStates[activeTetromino[i]]) {
+        let collided = true;
+      }
       let i = i + 1;
     }
+
+    if (collided) {
+      let i = 0;
+      while (i < 4) {
+        let blockStates[activeTetromino[i] - cols] = true;
+        let i = i + 1;
+      }
+
+      let activeTetromino[0] = 4;
+      let activeTetromino[1] = 5;
+      let activeTetromino[2] = activeTetromino[0] + cols;
+      let activeTetromino[3] = activeTetromino[1] + cols;
+    }
+
     return;
   }
 
