@@ -29,6 +29,60 @@ class Playfield {
     return;
   }
 
+  method void tryMoveTetLeft() {
+    var int i;
+    var Point p;
+
+    do activeTetromino.translate(-1, 0);
+    let i = 0;
+    while (i < activeTetromino.blocksLen()) {
+      let p = activeTetromino.block(i);
+      if ((p.x() < 0) | (blockStates.get(p.x(), p.y()))) {
+        do activeTetromino.translate(1, 0);
+        return;
+      }
+      let i = i + 1;
+    }
+
+    return;
+  }
+
+  method void tryMoveTetRight() {
+    var int i;
+    var Point p;
+
+    do activeTetromino.translate(1, 0);
+    let i = 0;
+    while (i < activeTetromino.blocksLen()) {
+      let p = activeTetromino.block(i);
+      if ((p.x() > (blockStates.cols() - 1)) | (blockStates.get(p.x(), p.y()))) {
+        do activeTetromino.translate(-1, 0);
+        return;
+      }
+      let i = i + 1;
+    }
+
+    return;
+  }
+
+  method void tryMoveTetDown() {
+    var int i;
+    var Point p;
+
+    do activeTetromino.translate(0, 1);
+    let i = 0;
+    while (i < activeTetromino.blocksLen()) {
+      let p = activeTetromino.block(i);
+      if ((p.y() > (blockStates.rows() - 1)) | (blockStates.get(p.x(), p.y()))) {
+        do activeTetromino.translate(0, -1);
+        return;
+      }
+      let i = i + 1;
+    }
+
+    return;
+  }
+
   method void update() {
     var int i;
     var boolean collided;
@@ -38,11 +92,15 @@ class Playfield {
     let key = Keyboard.keyPressed();
     // left arrow
     if (key = 130) {
-      do activeTetromino.translate(-1, 0);
+      do tryMoveTetLeft();
     }
     // right arrow
     if (key = 132) {
-      do activeTetromino.translate(1, 0);
+      do tryMoveTetRight();
+    }
+    // down arrow
+    if (key = 133) {
+      do tryMoveTetDown();
     }
 
     // control tetromino's velocity
