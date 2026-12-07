@@ -1,142 +1,42 @@
-function Playfield.new 2
-push constant 6
+function Playfield.new 0
+push constant 4
 call Memory.alloc 1
 pop pointer 0
-push constant 10
+push constant 12
 pop this 1
 push constant 20
-pop this 2
-push constant 12
-pop this 3
-push this 1
-push this 2
-call Math.multiply 2
-call Array.new 1
+push constant 10
+call BoolMatrix.new 2
 pop this 0
-push constant 4
-call Array.new 1
-pop this 4
+call Tetromino.new 0
+pop this 2
 push constant 0
-push this 4
-add
-push constant 4
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 1
-push this 4
-add
-push constant 5
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 2
-push this 4
-add
-push constant 0
-push this 4
-add
-pop pointer 1
-push that 0
-push this 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 3
-push this 4
-add
-push constant 1
-push this 4
-add
-pop pointer 1
-push that 0
-push this 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 0
-pop this 5
-push constant 0
-pop local 0
-label WHILE_EXP0
-push local 0
-push this 1
-push this 2
-call Math.multiply 2
-lt
-not
-if-goto WHILE_END0
-push local 0
-push this 0
-add
-push constant 0
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push local 0
-push constant 1
-add
-pop local 0
-goto WHILE_EXP0
-label WHILE_END0
+pop this 3
 push pointer 0
 return
-function Playfield.unflattenY 0
+function Playfield.drawBlock 2
 push argument 0
 pop pointer 0
 push argument 1
 push this 1
-call Math.divide 2
-return
-function Playfield.unflattenX 0
-push argument 0
-pop pointer 0
-push argument 1
-push argument 1
-push this 1
-call Math.divide 2
-push this 1
 call Math.multiply 2
-sub
-return
-function Playfield.drawBlock 4
-push argument 0
-pop pointer 0
-push pointer 0
-push argument 1
-call Playfield.unflattenX 2
 pop local 0
-push pointer 0
-push argument 1
-call Playfield.unflattenY 2
-pop local 1
-push local 0
-push this 3
-call Math.multiply 2
-pop local 2
-push local 1
-push this 3
-call Math.multiply 2
-pop local 3
 push argument 2
+push this 1
+call Math.multiply 2
+pop local 1
+push argument 3
 call Screen.setColor 1
 pop temp 0
-push local 2
-push local 3
-push local 2
-push this 3
+push local 0
+push local 1
+push local 0
+push this 1
 add
 push constant 1
 sub
-push local 3
-push this 3
+push local 1
+push this 1
 add
 push constant 1
 sub
@@ -145,57 +45,57 @@ pop temp 0
 push constant 0
 call Screen.setColor 1
 pop temp 0
-push local 2
-push local 3
-push local 2
-push this 3
+push local 0
+push local 1
+push local 0
+push this 1
 add
 push constant 1
 sub
-push local 3
+push local 1
 call Screen.drawLine 4
 pop temp 0
-push local 2
-push local 3
-push local 2
-push local 3
-push this 3
-add
-push constant 1
-sub
-call Screen.drawLine 4
-pop temp 0
-push local 2
-push this 3
-add
-push constant 1
-sub
-push local 3
-push local 2
-push this 3
-add
-push constant 1
-sub
-push local 3
-push this 3
+push local 0
+push local 1
+push local 0
+push local 1
+push this 1
 add
 push constant 1
 sub
 call Screen.drawLine 4
 pop temp 0
-push local 2
-push local 3
-push this 3
+push local 0
+push this 1
 add
 push constant 1
 sub
-push local 2
-push this 3
+push local 1
+push local 0
+push this 1
 add
 push constant 1
 sub
-push local 3
-push this 3
+push local 1
+push this 1
+add
+push constant 1
+sub
+call Screen.drawLine 4
+pop temp 0
+push local 0
+push local 1
+push this 1
+add
+push constant 1
+sub
+push local 0
+push this 1
+add
+push constant 1
+sub
+push local 1
+push this 1
 add
 push constant 1
 sub
@@ -207,138 +107,37 @@ function Playfield.update 4
 push argument 0
 pop pointer 0
 call Keyboard.keyPressed 0
-pop local 3
-push local 3
+pop local 2
+push local 2
 push constant 130
 eq
 if-goto IF_TRUE0
 goto IF_FALSE0
 label IF_TRUE0
+push this 2
+push constant 1
+neg
 push constant 0
-push this 4
-add
-push constant 0
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-sub
+call Tetromino.translate 3
 pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 1
-push this 4
-add
-push constant 1
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-sub
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 2
-push this 4
-add
-push constant 2
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-sub
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 3
-push this 4
-add
-push constant 3
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-sub
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
 label IF_FALSE0
-push local 3
+push local 2
 push constant 132
 eq
 if-goto IF_TRUE1
 goto IF_FALSE1
 label IF_TRUE1
+push this 2
+push constant 1
 push constant 0
-push this 4
-add
-push constant 0
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-add
+call Tetromino.translate 3
 pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 1
-push this 4
-add
-push constant 1
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 2
-push this 4
-add
-push constant 2
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 3
-push this 4
-add
-push constant 3
-push this 4
-add
-pop pointer 1
-push that 0
-push constant 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
 label IF_FALSE1
-push this 5
+push this 3
 push constant 1
 add
-pop this 5
-push this 5
+pop this 3
+push this 3
 push constant 6
 lt
 if-goto IF_TRUE2
@@ -348,40 +147,33 @@ push constant 0
 return
 label IF_FALSE2
 push constant 0
-pop this 5
+pop this 3
 push constant 0
 pop local 1
+push this 2
+push constant 0
+push constant 1
+call Tetromino.translate 3
+pop temp 0
 push constant 0
 pop local 0
 label WHILE_EXP0
 push local 0
-push constant 4
+push this 2
+call Tetromino.blocksLen 1
 lt
 not
 if-goto WHILE_END0
+push this 2
 push local 0
-push this 4
-add
-push local 0
-push this 4
-add
-pop pointer 1
-push that 0
-push this 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push local 0
-push this 4
-add
-pop pointer 1
-push that 0
+call Tetromino.block 2
+pop local 3
 push this 0
-add
-pop pointer 1
-push that 0
+push local 3
+call Point.x 1
+push local 3
+call Point.y 1
+call BoolMatrix.get 3
 if-goto IF_TRUE3
 goto IF_FALSE3
 label IF_TRUE3
@@ -399,148 +191,95 @@ push local 1
 if-goto IF_TRUE4
 goto IF_FALSE4
 label IF_TRUE4
+push this 2
+push constant 0
+push constant 1
+neg
+call Tetromino.translate 3
+pop temp 0
 push constant 0
 pop local 0
 label WHILE_EXP1
 push local 0
-push constant 4
+push this 2
+call Tetromino.blocksLen 1
 lt
 not
 if-goto WHILE_END1
+push this 2
 push local 0
-push this 4
-add
-pop pointer 1
-push that 0
-push this 1
-sub
+call Tetromino.block 2
+pop local 3
 push this 0
-add
+push local 3
+call Point.x 1
+push local 3
+call Point.y 1
 push constant 0
 not
+call BoolMatrix.set 4
 pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
 push local 0
 push constant 1
 add
 pop local 0
 goto WHILE_EXP1
 label WHILE_END1
-push constant 0
-push this 4
-add
-push constant 4
+push this 2
+call Tetromino.dispose 1
 pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 1
-push this 4
-add
-push constant 5
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 2
-push this 4
-add
-push constant 0
-push this 4
-add
-pop pointer 1
-push that 0
-push this 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
-push constant 3
-push this 4
-add
-push constant 1
-push this 4
-add
-pop pointer 1
-push that 0
-push this 1
-add
-pop temp 0
-pop pointer 1
-push temp 0
-pop that 0
+call Tetromino.new 0
+pop this 2
 label IF_FALSE4
 push constant 0
 return
-function Playfield.render 2
+function Playfield.render 3
 push argument 0
 pop pointer 0
 push constant 0
-pop local 0
+pop local 1
 label WHILE_EXP0
-push local 0
-push this 2
-push this 1
-call Math.multiply 2
+push local 1
+push this 0
+call BoolMatrix.rows 1
 lt
 not
 if-goto WHILE_END0
+push constant 0
+pop local 0
+label WHILE_EXP1
 push local 0
 push this 0
-add
-pop pointer 1
-push that 0
-pop local 1
-push constant 0
-push this 4
-add
-pop pointer 1
-push that 0
-push local 0
-eq
-push constant 1
-push this 4
-add
-pop pointer 1
-push that 0
-push local 0
-eq
-or
-push constant 2
-push this 4
-add
-pop pointer 1
-push that 0
-push local 0
-eq
-or
-push constant 3
-push this 4
-add
-pop pointer 1
-push that 0
-push local 0
-eq
-or
-if-goto IF_TRUE0
-goto IF_FALSE0
-label IF_TRUE0
-push constant 0
+call BoolMatrix.cols 1
+lt
 not
-pop local 1
-label IF_FALSE0
+if-goto WHILE_END1
+push this 0
+push local 0
+push local 1
+call BoolMatrix.get 3
+push this 2
+push local 0
+push local 1
+call Tetromino.contain 3
+or
+pop local 2
 push pointer 0
 push local 0
 push local 1
-call Playfield.drawBlock 3
+push local 2
+call Playfield.drawBlock 4
 pop temp 0
 push local 0
 push constant 1
 add
 pop local 0
+goto WHILE_EXP1
+label WHILE_END1
+push local 1
+push constant 1
+add
+pop local 1
 goto WHILE_EXP0
 label WHILE_END0
 push constant 0

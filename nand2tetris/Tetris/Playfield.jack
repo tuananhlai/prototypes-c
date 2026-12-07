@@ -1,50 +1,21 @@
 class Playfield {
-  // bool[rows * cols]
-  field Array blockStates;
-  field int cols;
-  field int rows;
+  field BoolMatrix blockStates;
   field int blockSize;
-  // int[4]
-  field Array activeTetromino;
-  field int busyWaitVar;
+  field Tetromino activeTetromino;
+  field int busyWaitFall;
 
   constructor Playfield new() {
-    var int i;
-    var int arrSize;
-
-    let cols = 10;
-    let rows = 20;
     let blockSize = 12;
-    let blockStates = Array.new(cols * rows);
-    let activeTetromino = Array.new(4);
-    let activeTetromino[0] = 4;
-    let activeTetromino[1] = 5;
-    let activeTetromino[2] = activeTetromino[0] + cols;
-    let activeTetromino[3] = activeTetromino[1] + cols;
+    let blockStates = BoolMatrix.new(20, 10);
+    let activeTetromino = Tetromino.new();
 
-    let busyWaitVar = 0;
-
-    let i = 0;
-    while (i < (cols * rows)) {
-      let blockStates[i] = false;
-      let i = i + 1;
-    }
+    let busyWaitFall = 0;
 
     return this;
   }
 
-  method int unflattenY(int flatIdx) {
-    return flatIdx / cols;
-  }
-
-  method int unflattenX(int flatIdx) {
-    return flatIdx - ((flatIdx / cols) * cols);
-  }
-
-  method void drawBlock(int idx, boolean color) {
-    var int x, y, screenX, screenY;
-    let x = unflattenX(idx);
-    let y = unflattenY(idx);
+  method void drawBlock(int x, int y, boolean color) {
+    var int screenX, screenY;
     let screenX = x * blockSize;
     let screenY = y * blockSize;
 
@@ -60,71 +31,68 @@ class Playfield {
 
   method void update() {
     var int i;
-    var bool collided;
-    var int dx;
+    var boolean collided;
     var char key;
+    var Point p;
 
     let key = Keyboard.keyPressed();
     // left arrow
     if (key = 130) {
-      let activeTetromino[0] = activeTetromino[0] - 1;
-      let activeTetromino[1] = activeTetromino[1] - 1;
-      let activeTetromino[2] = activeTetromino[2] - 1;
-      let activeTetromino[3] = activeTetromino[3] - 1;
+      do activeTetromino.translate(-1, 0);
     }
     // right arrow
     if (key = 132) {
-      let activeTetromino[0] = activeTetromino[0] + 1;
-      let activeTetromino[1] = activeTetromino[1] + 1;
-      let activeTetromino[2] = activeTetromino[2] + 1;
-      let activeTetromino[3] = activeTetromino[3] + 1;
+      do activeTetromino.translate(1, 0);
     }
 
     // control tetromino's velocity
-    let busyWaitVar = busyWaitVar + 1;
-    if (busyWaitVar < 6) {
+    let busyWaitFall = busyWaitFall + 1;
+    if (busyWaitFall < 6) {
       return;
     }
-    let busyWaitVar = 0;
+    let busyWaitFall = 0;
 
     let collided = false;
+    do activeTetromino.translate(0, 1);
     let i = 0;
-    while (i < 4) {
-      let activeTetromino[i] = activeTetromino[i] + cols;
-      if (blockStates[activeTetromino[i]]) {
+    while (i < activeTetromino.blocksLen()) {
+      let p = activeTetromino.block(i);
+      if (blockStates.get(p.x(), p.y())) {
         let collided = true;
       }
       let i = i + 1;
     }
 
     if (collided) {
+      do activeTetromino.translate(0, -1);
+
       let i = 0;
-      while (i < 4) {
-        let blockStates[activeTetromino[i] - cols] = true;
+      while (i < activeTetromino.blocksLen()) {
+        let p = activeTetromino.block(i);
+        do blockStates.set(p.x(), p.y(), true);
         let i = i + 1;
       }
 
-      let activeTetromino[0] = 4;
-      let activeTetromino[1] = 5;
-      let activeTetromino[2] = activeTetromino[0] + cols;
-      let activeTetromino[3] = activeTetromino[1] + cols;
+      do activeTetromino.dispose();
+      let activeTetromino = Tetromino.new();
     }
 
     return;
   }
 
   method void render() {
-    var int i;
+    var int x, y;
     var boolean blockColor;
 
-    let i = 0;
-    while (i < (rows * cols)) {
-      let blockColor = blockStates[i];
-      if ((activeTetromino[0] = i) | (activeTetromino[1] = i) | (activeTetromino[2] = i) | (activeTetromino[3] = i)) {
-        let blockColor = true;
+    let y = 0;
+    while (y < blockStates.rows()) {
+      let x = 0;
+      while (x < blockStates.cols()) {
+        let blockColor = blockStates.get(x, y) | activeTetromino.contain(x, y);
+        do drawBlock(x, y, blockColor);
+        let x = x + 1;
       }
-      do drawBlock(i, blockColor);
-      let i = i + 1;
+      let y = y + 1;
     }
 
     return;

@@ -1,0 +1,43 @@
+class BoolMatrix {
+  field Array arr;
+  field int _rows;
+  field int _cols;
+
+  constructor BoolMatrix new(int rows, int cols) {
+    var int i;
+
+    let arr = Array.new(rows * cols);
+    let _rows = rows;
+    let _cols = cols;
+    let i = 0;
+    while (i < (rows * cols)) {
+      let arr[i] = false;
+      let i = i + 1;
+    }
+
+    return this;
+  }
+
+  method int rows() {
+    return _rows;
+  }
+
+  method int cols() {
+    return _cols;
+  }
+
+  method boolean get(int col, int row) {
+    return arr[(row * _cols) + col];
+  }
+
+  method void set(int col, int row, boolean val) {
+    let arr[(row * _cols) + col] = val;
+    return;
+  }
+
+  method void dispose() {
+    do arr.dispose();
+    do Memory.deAlloc(this);
+    return;
+  }
+}

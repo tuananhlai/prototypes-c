@@ -1,0 +1,74 @@
+class Tetromino {
+  field Array _blocks;
+  field int _blocksLen;
+
+  constructor Tetromino new() {
+    let _blocksLen = 4;
+    let _blocks = Array.new(_blocksLen);
+
+    let _blocks[0] = Point.new(4, 0);
+    let _blocks[1] = Point.new(5, 0);
+    let _blocks[2] = Point.new(4, 1);
+    let _blocks[3] = Point.new(5, 1);
+
+    return this;
+  }
+
+  method void translate(int dx, int dy) {
+    var int i;
+    var Point p;
+
+    let i = 0;
+    while (i < _blocksLen) {
+      let p = _blocks[i];
+      do p.set(p.x() + dx, p.y() + dy);
+      let i = i + 1;
+    }
+
+    return;
+  }
+
+  method Point block(int i) {
+    return _blocks[i];
+  }
+
+  method Array blocks() {
+    return _blocks;
+  }
+
+  method int blocksLen() {
+    return _blocksLen;
+  }
+
+  method boolean contain(int x, int y) {
+    var int i;
+    var Point p;
+
+    let i = 0;
+    while (i < _blocksLen) {
+      let p = _blocks[i];
+      if ((p.x() = x) & (p.y() = y)) {
+        return true;
+      }
+      let i = i + 1;
+    }
+
+    return false;
+  }
+
+  method void dispose() {
+    var int i;
+    var Point p;
+
+    let i = 0;
+    while (i < _blocksLen) {
+      let p = _blocks[i];
+      do p.dispose();
+      let i = i + 1;
+    }
+    do _blocks.dispose();
+    do Memory.deAlloc(this);
+
+    return;
+  }
+}
