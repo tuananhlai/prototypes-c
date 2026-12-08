@@ -311,6 +311,192 @@ goto WHILE_EXP0
 label WHILE_END0
 push constant 0
 return
+function Game.lockActiveTetromino 2
+push argument 0
+pop pointer 0
+push constant 0
+pop local 0
+label WHILE_EXP0
+push local 0
+push this 2
+call Tetromino.blocksLen 1
+lt
+not
+if-goto WHILE_END0
+push this 2
+push local 0
+call Tetromino.block 2
+pop local 1
+push this 0
+push local 1
+call Point.x 1
+push local 1
+call Point.y 1
+push constant 0
+not
+call BoolMatrix.set 4
+pop temp 0
+push local 0
+push constant 1
+add
+pop local 0
+goto WHILE_EXP0
+label WHILE_END0
+push constant 0
+return
+function Game.clearRows 6
+push argument 0
+pop pointer 0
+push this 0
+call BoolMatrix.rows 1
+call Array.new 1
+pop local 5
+push constant 0
+pop local 0
+label WHILE_EXP0
+push local 0
+push this 0
+call BoolMatrix.rows 1
+lt
+not
+if-goto WHILE_END0
+push local 0
+push local 5
+add
+push constant 0
+not
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 0
+pop local 1
+label WHILE_EXP1
+push local 1
+push this 0
+call BoolMatrix.cols 1
+lt
+not
+if-goto WHILE_END1
+push this 0
+push local 1
+push local 0
+call BoolMatrix.get 3
+not
+if-goto IF_TRUE0
+goto IF_FALSE0
+label IF_TRUE0
+push local 0
+push local 5
+add
+push constant 0
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+label IF_FALSE0
+push local 1
+push constant 1
+add
+pop local 1
+goto WHILE_EXP1
+label WHILE_END1
+push local 0
+push constant 1
+add
+pop local 0
+goto WHILE_EXP0
+label WHILE_END0
+push this 0
+call BoolMatrix.rows 1
+push constant 1
+sub
+pop local 3
+push this 0
+call BoolMatrix.rows 1
+push constant 1
+sub
+pop local 2
+label WHILE_EXP2
+push local 2
+push constant 0
+lt
+not
+not
+if-goto WHILE_END2
+label WHILE_EXP3
+push local 3
+push constant 0
+lt
+not
+push local 3
+push local 5
+add
+pop pointer 1
+push that 0
+and
+not
+if-goto WHILE_END3
+push local 3
+push constant 1
+sub
+pop local 3
+goto WHILE_EXP3
+label WHILE_END3
+push constant 0
+pop local 4
+label WHILE_EXP4
+push local 4
+push this 0
+call BoolMatrix.cols 1
+lt
+not
+if-goto WHILE_END4
+push local 3
+push constant 0
+lt
+if-goto IF_TRUE1
+goto IF_FALSE1
+label IF_TRUE1
+push this 0
+push local 4
+push local 2
+push constant 0
+call BoolMatrix.set 4
+pop temp 0
+goto IF_END1
+label IF_FALSE1
+push this 0
+push local 4
+push local 2
+push this 0
+push local 4
+push local 3
+call BoolMatrix.get 3
+call BoolMatrix.set 4
+pop temp 0
+label IF_END1
+push local 4
+push constant 1
+add
+pop local 4
+goto WHILE_EXP4
+label WHILE_END4
+push local 3
+push constant 1
+sub
+pop local 3
+push local 2
+push constant 1
+sub
+pop local 2
+goto WHILE_EXP2
+label WHILE_END2
+push local 5
+call Array.dispose 1
+pop temp 0
+push constant 0
+return
 function Game.update 4
 push argument 0
 pop pointer 0
@@ -410,34 +596,12 @@ push constant 1
 neg
 call Tetromino.translate 3
 pop temp 0
-push constant 0
-pop local 0
-label WHILE_EXP1
-push local 0
-push this 2
-call Tetromino.blocksLen 1
-lt
-not
-if-goto WHILE_END1
-push this 2
-push local 0
-call Tetromino.block 2
-pop local 3
-push this 0
-push local 3
-call Point.x 1
-push local 3
-call Point.y 1
-push constant 0
-not
-call BoolMatrix.set 4
+push pointer 0
+call Game.lockActiveTetromino 1
 pop temp 0
-push local 0
-push constant 1
-add
-pop local 0
-goto WHILE_EXP1
-label WHILE_END1
+push pointer 0
+call Game.clearRows 1
+pop temp 0
 push this 2
 call Tetromino.dispose 1
 pop temp 0

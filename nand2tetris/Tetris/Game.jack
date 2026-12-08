@@ -99,6 +99,65 @@ class Game {
     return;
   }
 
+  method void lockActiveTetromino() {
+    var int i;
+    var Point p;
+
+    let i = 0;
+    while (i < activeTetromino.blocksLen()) {
+      let p = activeTetromino.block(i);
+      do playfield.set(p.x(), p.y(), true);
+      let i = i + 1;
+    }
+    return;
+  }
+
+  method void clearRows() {
+    var int y, x, destRow, curRow, i;
+    var Array clearable;
+
+    // Determine filled rows that can be cleared for points.
+    let clearable = Array.new(playfield.rows());
+    let y = 0;
+    while (y < playfield.rows()) {
+      let clearable[y] = true;
+      let x = 0;
+      while (x < playfield.cols()) {
+        if (~playfield.get(x, y)) {
+          let clearable[y] = false;
+        }
+        let x = x + 1;
+      }
+
+      let y = y + 1;
+    }
+
+    // Clear rows & move other rows downward to fill the gap.
+    let curRow = playfield.rows() - 1;
+    let destRow = playfield.rows() - 1;
+    while (~(destRow < 0)) {
+      while (~(curRow < 0) & clearable[curRow]) {
+        let curRow = curRow - 1;
+      }
+
+      let i = 0;
+      while (i < playfield.cols()) {
+        if (curRow < 0) {
+          do playfield.set(i, destRow, false);
+        } else {
+          do playfield.set(i, destRow, playfield.get(i, curRow));
+        }
+        let i = i + 1;
+      }
+
+      let curRow = curRow - 1;
+      let destRow = destRow - 1;
+    }
+
+    do clearable.dispose();
+    return;
+  }
+
   method void update() {
     var int i;
     var boolean collided;
@@ -140,12 +199,8 @@ class Game {
     if (collided) {
       do activeTetromino.translate(0, -1);
 
-      let i = 0;
-      while (i < activeTetromino.blocksLen()) {
-        let p = activeTetromino.block(i);
-        do playfield.set(p.x(), p.y(), true);
-        let i = i + 1;
-      }
+      do lockActiveTetromino();
+      do clearRows();
 
       do activeTetromino.dispose();
       let activeTetromino = Tetromino.new();
