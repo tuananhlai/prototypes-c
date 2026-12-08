@@ -1,16 +1,16 @@
 class Main {
   function void main() {
-    var Playfield pf;
+    var Game game;
     var int numIters;
     var int i;
 
-    let pf = Playfield.new();
+    let game = Game.new();
     let numIters = 1000;
     let i = 0;
 
     while (i < numIters) {
-      do pf.update();
-      do pf.render(); 
+      do game.update();
+      do game.render(); 
       let i = i + 1;
     }
 

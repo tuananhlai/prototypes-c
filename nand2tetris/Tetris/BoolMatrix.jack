@@ -3,7 +3,7 @@ class BoolMatrix {
   field int _rows;
   field int _cols;
 
-  constructor BoolMatrix new(int rows, int cols) {
+  constructor BoolMatrix new(int cols, int rows) {
     var int i;
 
     let arr = Array.new(rows * cols);

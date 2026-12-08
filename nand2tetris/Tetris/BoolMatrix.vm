@@ -2,21 +2,21 @@ function BoolMatrix.new 1
 push constant 3
 call Memory.alloc 1
 pop pointer 0
-push argument 0
 push argument 1
+push argument 0
 call Math.multiply 2
 call Array.new 1
 pop this 0
-push argument 0
-pop this 1
 push argument 1
+pop this 1
+push argument 0
 pop this 2
 push constant 0
 pop local 0
 label WHILE_EXP0
 push local 0
-push argument 0
 push argument 1
+push argument 0
 call Math.multiply 2
 lt
 not

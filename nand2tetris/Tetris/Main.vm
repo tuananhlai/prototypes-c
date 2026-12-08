@@ -1,5 +1,5 @@
 function Main.main 3
-call Playfield.new 0
+call Game.new 0
 pop local 0
 push constant 1000
 pop local 1
@@ -12,10 +12,10 @@ lt
 not
 if-goto WHILE_END0
 push local 0
-call Playfield.update 1
+call Game.update 1
 pop temp 0
 push local 0
-call Playfield.render 1
+call Game.render 1
 pop temp 0
 push local 2
 push constant 1

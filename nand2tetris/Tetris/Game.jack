@@ -1,12 +1,28 @@
-class Playfield {
-  field BoolMatrix blockStates;
+class Game {
+  field BoolMatrix playfield;
   field int blockSize;
   field Tetromino activeTetromino;
   field int busyWaitFall;
+  field int borderWidth;
+  field int playfieldTopLeftX;
+  field int playfieldTopLeftY;
+  field int playfieldWidthPx;
+  field int playfieldHeightPx;
 
-  constructor Playfield new() {
+  constructor Game new() {
+    var int playfieldRows, playfieldCols;
+
+    let playfieldCols = 10;
+    let playfieldRows = 20;
     let blockSize = 12;
-    let blockStates = BoolMatrix.new(20, 10);
+    let playfield = BoolMatrix.new(playfieldCols, playfieldRows);
+    let borderWidth = 1;
+    let playfieldWidthPx = (borderWidth * 2) + (blockSize * playfieldCols);
+    let playfieldHeightPx = (borderWidth * 2) + (blockSize * playfieldRows);
+    // TODO: replace with SCREEN_WIDTH constants.
+    let playfieldTopLeftX = ((512 - (playfieldWidthPx)) / 2) - 1;
+    let playfieldTopLeftY = ((256 - (playfieldHeightPx)) / 2) - 1;
+
     let activeTetromino = Tetromino.new();
 
     let busyWaitFall = 0;
@@ -16,8 +32,8 @@ class Playfield {
 
   method void drawBlock(int x, int y, boolean color) {
     var int screenX, screenY;
-    let screenX = x * blockSize;
-    let screenY = y * blockSize;
+    let screenX = (playfieldTopLeftX + borderWidth) + (x * blockSize);
+    let screenY = (playfieldTopLeftY + borderWidth) + (y * blockSize);
 
     do Screen.setColor(color);
     do Screen.drawRectangle(screenX, screenY, screenX + blockSize - 1, screenY + blockSize - 1);
@@ -37,7 +53,7 @@ class Playfield {
     let i = 0;
     while (i < activeTetromino.blocksLen()) {
       let p = activeTetromino.block(i);
-      if ((p.x() < 0) | (blockStates.get(p.x(), p.y()))) {
+      if ((p.x() < 0) | (playfield.get(p.x(), p.y()))) {
         do activeTetromino.translate(1, 0);
         return;
       }
@@ -55,7 +71,7 @@ class Playfield {
     let i = 0;
     while (i < activeTetromino.blocksLen()) {
       let p = activeTetromino.block(i);
-      if ((p.x() > (blockStates.cols() - 1)) | (blockStates.get(p.x(), p.y()))) {
+      if ((p.x() > (playfield.cols() - 1)) | (playfield.get(p.x(), p.y()))) {
         do activeTetromino.translate(-1, 0);
         return;
       }
@@ -73,7 +89,7 @@ class Playfield {
     let i = 0;
     while (i < activeTetromino.blocksLen()) {
       let p = activeTetromino.block(i);
-      if ((p.y() > (blockStates.rows() - 1)) | (blockStates.get(p.x(), p.y()))) {
+      if ((p.y() > (playfield.rows() - 1)) | (playfield.get(p.x(), p.y()))) {
         do activeTetromino.translate(0, -1);
         return;
       }
@@ -115,7 +131,7 @@ class Playfield {
     let i = 0;
     while (i < activeTetromino.blocksLen()) {
       let p = activeTetromino.block(i);
-      if (blockStates.get(p.x(), p.y())) {
+      if (playfield.get(p.x(), p.y())) {
         let collided = true;
       }
       let i = i + 1;
@@ -127,7 +143,7 @@ class Playfield {
       let i = 0;
       while (i < activeTetromino.blocksLen()) {
         let p = activeTetromino.block(i);
-        do blockStates.set(p.x(), p.y(), true);
+        do playfield.set(p.x(), p.y(), true);
         let i = i + 1;
       }
 
@@ -138,21 +154,52 @@ class Playfield {
     return;
   }
 
-  method void render() {
+  method void renderPlayfieldBorder() {
+    var int tlX, tlY, brX, brY;
+
+    let tlX = playfieldTopLeftX;
+    let tlY = playfieldTopLeftY;
+    let brX = tlX + playfieldWidthPx - 1;
+    let brY = tlY + playfieldHeightPx - 1;
+
+    do Screen.setColor(true);
+    while(tlX < (playfieldTopLeftX + borderWidth)) {
+      do Screen.drawLine(tlX, tlY, tlX, brY);
+      do Screen.drawLine(tlX, tlY, brX, tlY);
+      do Screen.drawLine(brX, tlY, brX, brY);
+      do Screen.drawLine(tlX, brY, brX, brY);
+
+      let tlX = tlX + 1;
+      let tlY = tlY + 1;
+      let brX = brX - 1;
+      let brY = brY - 1;
+    }
+
+    return;
+  }
+
+  method void renderPlayfield() {
     var int x, y;
     var boolean blockColor;
 
+    do renderPlayfieldBorder();
+
     let y = 0;
-    while (y < blockStates.rows()) {
+    while (y < playfield.rows()) {
       let x = 0;
-      while (x < blockStates.cols()) {
-        let blockColor = blockStates.get(x, y) | activeTetromino.contain(x, y);
+      while (x < playfield.cols()) {
+        let blockColor = playfield.get(x, y) | activeTetromino.contain(x, y);
         do drawBlock(x, y, blockColor);
         let x = x + 1;
       }
       let y = y + 1;
     }
 
+    return;
+  }
+
+  method void render() {
+    do renderPlayfield();
     return;
   }
 }
