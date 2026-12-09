@@ -2,15 +2,68 @@ class Tetromino {
   field Array _blocks;
   field int _blocksLen;
 
-  constructor Tetromino new() {
+  constructor Tetromino new(char shape) {
     let _blocksLen = 4;
     let _blocks = Array.new(_blocksLen);
 
-    let _blocks[0] = Point.new(4, 0);
-    let _blocks[1] = Point.new(5, 0);
-    let _blocks[2] = Point.new(4, 1);
-    let _blocks[3] = Point.new(5, 1);
+    if (shape = 79) {
+      // 'O'
+      let _blocks[0] = Point.new(4, 0);
+      let _blocks[1] = Point.new(5, 0);
+      let _blocks[2] = Point.new(4, 1);
+      let _blocks[3] = Point.new(5, 1);
+      return this;
+    }
+    if (shape = 73) {
+      // 'I'
+      let _blocks[0] = Point.new(3, 0);
+      let _blocks[1] = Point.new(4, 0);
+      let _blocks[2] = Point.new(5, 0);
+      let _blocks[3] = Point.new(6, 0);
+      return this;
+    }
+    if (shape = 84) {
+      // 'T'
+      let _blocks[0] = Point.new(4, 0);
+      let _blocks[1] = Point.new(3, 1);
+      let _blocks[2] = Point.new(4, 1);
+      let _blocks[3] = Point.new(5, 1);
+      return this;
+    }
+    if (shape = 83) {
+      // 'S'
+      let _blocks[0] = Point.new(4, 0);
+      let _blocks[1] = Point.new(5, 0);
+      let _blocks[2] = Point.new(3, 1);
+      let _blocks[3] = Point.new(4, 1);
+      return this;
+    }
+    if (shape = 90) {
+      // 'Z'
+      let _blocks[0] = Point.new(3, 0);
+      let _blocks[1] = Point.new(4, 0);
+      let _blocks[2] = Point.new(4, 1);
+      let _blocks[3] = Point.new(5, 1);
+      return this;
+    }
+    if (shape = 74) {
+      // 'J'
+      let _blocks[0] = Point.new(3, 0);
+      let _blocks[1] = Point.new(3, 1);
+      let _blocks[2] = Point.new(4, 1);
+      let _blocks[3] = Point.new(5, 1);
+      return this;
+    }
+    if (shape = 76) {
+      // 'L'
+      let _blocks[0] = Point.new(5, 0);
+      let _blocks[1] = Point.new(3, 1);
+      let _blocks[2] = Point.new(4, 1);
+      let _blocks[3] = Point.new(5, 1);
+      return this;
+    }
 
+    do Sys.error(10000);
     return this;
   }
 
