@@ -8,9 +8,21 @@ class Game {
   field int playfieldTopLeftY;
   field int playfieldWidthPx;
   field int playfieldHeightPx;
+  field Array bag;
+  field Array bagIdx;
 
   constructor Game new() {
     var int playfieldRows, playfieldCols;
+
+    let bagIdx = 0;
+    let bag = Array.new(7);
+    let bag[0] = 79;
+    let bag[1] = 73;
+    let bag[2] = 84;
+    let bag[3] = 83;
+    let bag[4] = 90;
+    let bag[5] = 74;
+    let bag[6] = 76;
 
     let playfieldCols = 10;
     let playfieldRows = 20;
@@ -23,7 +35,7 @@ class Game {
     let playfieldTopLeftX = ((512 - (playfieldWidthPx)) / 2) - 1;
     let playfieldTopLeftY = ((256 - (playfieldHeightPx)) / 2) - 1;
 
-    let activeTetromino = Tetromino.new();
+    do nextTetromino();
 
     let busyWaitFall = 0;
 
@@ -158,6 +170,18 @@ class Game {
     return;
   }
 
+  method void nextTetromino() {
+    if (~(activeTetromino = null)) {
+      do activeTetromino.dispose();
+    }
+    let activeTetromino = Tetromino.new(bag[bagIdx]);
+    let bagIdx = bagIdx + 1;
+    if (bagIdx = 7) {
+      let bagIdx = 0;
+    }
+    return;
+  }
+
   method void update() {
     var int i;
     var boolean collided;
@@ -201,9 +225,7 @@ class Game {
 
       do lockActiveTetromino();
       do clearRows();
-
-      do activeTetromino.dispose();
-      let activeTetromino = Tetromino.new();
+      do nextTetromino();
     }
 
     return;

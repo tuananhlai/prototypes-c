@@ -1,7 +1,68 @@
 function Game.new 2
-push constant 9
+push constant 11
 call Memory.alloc 1
 pop pointer 0
+push constant 0
+pop this 10
+push constant 7
+call Array.new 1
+pop this 9
+push constant 0
+push this 9
+add
+push constant 79
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 1
+push this 9
+add
+push constant 73
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 2
+push this 9
+add
+push constant 84
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 3
+push this 9
+add
+push constant 83
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 4
+push this 9
+add
+push constant 90
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 5
+push this 9
+add
+push constant 74
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
+push constant 6
+push this 9
+add
+push constant 76
+pop temp 0
+pop pointer 1
+push temp 0
+pop that 0
 push constant 10
 pop local 1
 push constant 20
@@ -46,8 +107,9 @@ call Math.divide 2
 push constant 1
 sub
 pop this 6
-call Tetromino.new 0
-pop this 2
+push pointer 0
+call Game.nextTetromino 1
+pop temp 0
 push constant 0
 pop this 3
 push pointer 0
@@ -497,6 +559,42 @@ call Array.dispose 1
 pop temp 0
 push constant 0
 return
+function Game.nextTetromino 0
+push argument 0
+pop pointer 0
+push this 2
+push constant 0
+eq
+not
+if-goto IF_TRUE0
+goto IF_FALSE0
+label IF_TRUE0
+push this 2
+call Tetromino.dispose 1
+pop temp 0
+label IF_FALSE0
+push this 10
+push this 9
+add
+pop pointer 1
+push that 0
+call Tetromino.new 1
+pop this 2
+push this 10
+push constant 1
+add
+pop this 10
+push this 10
+push constant 7
+eq
+if-goto IF_TRUE1
+goto IF_FALSE1
+label IF_TRUE1
+push constant 0
+pop this 10
+label IF_FALSE1
+push constant 0
+return
 function Game.update 4
 push argument 0
 pop pointer 0
@@ -602,11 +700,9 @@ pop temp 0
 push pointer 0
 call Game.clearRows 1
 pop temp 0
-push this 2
-call Tetromino.dispose 1
+push pointer 0
+call Game.nextTetromino 1
 pop temp 0
-call Tetromino.new 0
-pop this 2
 label IF_FALSE5
 push constant 0
 return
