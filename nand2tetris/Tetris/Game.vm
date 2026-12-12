@@ -630,6 +630,16 @@ push pointer 0
 call Game.tryMoveTetDown 1
 pop temp 0
 label IF_FALSE2
+push local 2
+push constant 131
+eq
+if-goto IF_TRUE3
+goto IF_FALSE3
+label IF_TRUE3
+push this 2
+call Tetromino.rotateCw 1
+pop temp 0
+label IF_FALSE3
 push this 3
 push constant 1
 add
@@ -637,12 +647,12 @@ pop this 3
 push this 3
 push constant 6
 lt
-if-goto IF_TRUE3
-goto IF_FALSE3
-label IF_TRUE3
+if-goto IF_TRUE4
+goto IF_FALSE4
+label IF_TRUE4
 push constant 0
 return
-label IF_FALSE3
+label IF_FALSE4
 push constant 0
 pop this 3
 push constant 0
@@ -671,13 +681,13 @@ call Point.x 1
 push local 3
 call Point.y 1
 call BoolMatrix.get 3
-if-goto IF_TRUE4
-goto IF_FALSE4
-label IF_TRUE4
+if-goto IF_TRUE5
+goto IF_FALSE5
+label IF_TRUE5
 push constant 0
 not
 pop local 1
-label IF_FALSE4
+label IF_FALSE5
 push local 0
 push constant 1
 add
@@ -685,9 +695,9 @@ pop local 0
 goto WHILE_EXP0
 label WHILE_END0
 push local 1
-if-goto IF_TRUE5
-goto IF_FALSE5
-label IF_TRUE5
+if-goto IF_TRUE6
+goto IF_FALSE6
+label IF_TRUE6
 push this 2
 push constant 0
 push constant 1
@@ -703,7 +713,7 @@ pop temp 0
 push pointer 0
 call Game.nextTetromino 1
 pop temp 0
-label IF_FALSE5
+label IF_FALSE6
 push constant 0
 return
 function Game.renderPlayfieldBorder 4

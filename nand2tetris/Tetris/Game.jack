@@ -201,6 +201,9 @@ class Game {
     if (key = 133) {
       do tryMoveTetDown();
     }
+    if (key = 131) {
+      do activeTetromino.rotateCw();
+    }
 
     // control tetromino's velocity
     let busyWaitFall = busyWaitFall + 1;

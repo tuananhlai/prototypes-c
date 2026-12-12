@@ -1,17 +1,11 @@
 class Main {
   function void main() {
     var Game game;
-    var int numIters;
-    var int i;
 
     let game = Game.new();
-    let numIters = 1000;
-    let i = 0;
-
-    while (i < numIters) {
+    while (true) {
       do game.update();
       do game.render(); 
-      let i = i + 1;
     }
 
     return;

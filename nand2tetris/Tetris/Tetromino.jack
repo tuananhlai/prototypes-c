@@ -1,4 +1,6 @@
 class Tetromino {
+  field Point boundingMatrixOrigin;
+  field int boundingMatrixSize;
   field Array _blocks;
   field int _blocksLen;
 
@@ -8,6 +10,8 @@ class Tetromino {
 
     if (shape = 79) {
       // 'O'
+      let boundingMatrixOrigin = Point.new(4, 0);
+      let boundingMatrixSize = 2;
       let _blocks[0] = Point.new(4, 0);
       let _blocks[1] = Point.new(5, 0);
       let _blocks[2] = Point.new(4, 1);
@@ -16,6 +20,8 @@ class Tetromino {
     }
     if (shape = 73) {
       // 'I'
+      let boundingMatrixOrigin = Point.new(3, -1);
+      let boundingMatrixSize = 4;
       let _blocks[0] = Point.new(3, 0);
       let _blocks[1] = Point.new(4, 0);
       let _blocks[2] = Point.new(5, 0);
@@ -24,6 +30,8 @@ class Tetromino {
     }
     if (shape = 84) {
       // 'T'
+      let boundingMatrixOrigin = Point.new(3, 0);
+      let boundingMatrixSize = 3;
       let _blocks[0] = Point.new(4, 0);
       let _blocks[1] = Point.new(3, 1);
       let _blocks[2] = Point.new(4, 1);
@@ -32,6 +40,8 @@ class Tetromino {
     }
     if (shape = 83) {
       // 'S'
+      let boundingMatrixOrigin = Point.new(3, 0);
+      let boundingMatrixSize = 3;
       let _blocks[0] = Point.new(4, 0);
       let _blocks[1] = Point.new(5, 0);
       let _blocks[2] = Point.new(3, 1);
@@ -40,6 +50,8 @@ class Tetromino {
     }
     if (shape = 90) {
       // 'Z'
+      let boundingMatrixOrigin = Point.new(3, 0);
+      let boundingMatrixSize = 3;
       let _blocks[0] = Point.new(3, 0);
       let _blocks[1] = Point.new(4, 0);
       let _blocks[2] = Point.new(4, 1);
@@ -48,6 +60,8 @@ class Tetromino {
     }
     if (shape = 74) {
       // 'J'
+      let boundingMatrixOrigin = Point.new(3, 0);
+      let boundingMatrixSize = 3;
       let _blocks[0] = Point.new(3, 0);
       let _blocks[1] = Point.new(3, 1);
       let _blocks[2] = Point.new(4, 1);
@@ -56,6 +70,8 @@ class Tetromino {
     }
     if (shape = 76) {
       // 'L'
+      let boundingMatrixOrigin = Point.new(3, 0);
+      let boundingMatrixSize = 3;
       let _blocks[0] = Point.new(5, 0);
       let _blocks[1] = Point.new(3, 1);
       let _blocks[2] = Point.new(4, 1);
@@ -75,6 +91,25 @@ class Tetromino {
     while (i < _blocksLen) {
       let p = _blocks[i];
       do p.set(p.x() + dx, p.y() + dy);
+      let i = i + 1;
+    }
+    do boundingMatrixOrigin.set(boundingMatrixOrigin.x() + dx, boundingMatrixOrigin.y() + dy);
+
+    return;
+  }
+
+  method void rotateCw() {
+    var int i, relativeX, relativeY, newX, newY;
+    var Point p;
+
+    let i = 0;
+    while (i < _blocksLen) {
+      let p = _blocks[i];
+      let relativeX = p.x() - boundingMatrixOrigin.x();
+      let relativeY = p.y() - boundingMatrixOrigin.y();
+      let newX = relativeY + boundingMatrixOrigin.x();
+      let newY = (boundingMatrixSize - 1 - relativeX) + boundingMatrixOrigin.y();
+      do p.set(newX, newY);
       let i = i + 1;
     }
 
@@ -120,6 +155,7 @@ class Tetromino {
       let i = i + 1;
     }
     do _blocks.dispose();
+    do boundingMatrixOrigin.dispose();
     do Memory.deAlloc(this);
 
     return;
