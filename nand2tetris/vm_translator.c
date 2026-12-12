@@ -128,6 +128,10 @@ typedef struct {
 
 typedef struct {
   TokenMapEntry *builtin_tokens;
+  // Index of the character current being processed.
+  size_t cur;
+  const char *vm_line;
+  size_t vm_line_len;
 } Lexer;
 
 static void lexer_init(Lexer *lexer) { lexer->builtin_tokens = tm_create(); }
@@ -147,30 +151,90 @@ static const Token *lexer_get_builtin_token(Lexer *lexer, Arena *arena,
   return builtin_token;
 }
 
-static int resolve_word(Lexer *lexer, Arena *arena, size_t n,
-                        const char word[n], Token *out_token) {
-  if (n == 0) {
-    return error_set("empty word");
+static bool is_keyword_char(char c) {
+  return (c >= 'a' && c <= 'z') || c == '-';
+}
+
+static bool is_symbol_char(char c) {
+  return isalnum(c) || c == '_' || c == '.' || c == ':';
+}
+
+static int lexer_read_keyword(Lexer *lexer, Arena *arena, Token *token) {
+  if (lexer->cur >= lexer->vm_line_len) {
+    return -1;
   }
 
-  const Token *builtin_token = lexer_get_builtin_token(lexer, arena, n, word);
-  if (builtin_token) {
-    *out_token = *builtin_token;
-    return 0;
+  size_t cur_tmp = lexer->cur;
+  while (cur_tmp < lexer->vm_line_len &&
+         is_keyword_char(lexer->vm_line[cur_tmp])) {
+    cur_tmp++;
+  }
+  if (lexer->cur == cur_tmp) {
+    return -1;
+  }
+  // without this if-clause, `pushA` would be parsed as two tokens.
+  if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
+    return -1;
   }
 
-  // TODO: do I really need to copy word?
-  if (isdigit(word[0])) {
-    for (size_t i = 1; i < n; i++) {
-      if (!isdigit(word[i]))
-        return error_set("invalid number '%.*s'", (int)n, word);
-    }
-    *out_token = token_create3(TK_NUMBER, n, word);
-    return 0;
+  const Token *keyword_token = lexer_get_builtin_token(
+      lexer, arena, cur_tmp - lexer->cur, lexer->vm_line + lexer->cur);
+  if (keyword_token == nullptr) {
+    return -1;
+  }
+  lexer->cur = cur_tmp;
+  *token = *keyword_token;
+  return 0;
+}
+
+static int lexer_read_number(Lexer *lexer, Arena *arena, Token *token) {
+  if (lexer->cur >= lexer->vm_line_len) {
+    return -1;
   }
 
-  // TODO: what does a valid symbol look like?
-  *out_token = token_create3(TK_SYMBOL, n, word);
+  size_t cur_tmp = lexer->cur;
+  while (cur_tmp < lexer->vm_line_len && isdigit(lexer->vm_line[cur_tmp])) {
+    cur_tmp++;
+  }
+  if (lexer->cur == cur_tmp) {
+    return -1;
+  }
+  // without this if-clause, `123a` would be parsed as two tokens.
+  if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
+    error_set("invalid number");
+    return -1;
+  }
+
+  size_t token_value_len = cur_tmp - lexer->cur;
+  char *token_value = arena_alloc(arena, token_value_len + 1);
+  token_value[token_value_len] = '\0';
+  memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
+  *token = token_create3(TK_NUMBER, token_value_len, token_value);
+  lexer->cur = cur_tmp;
+  return 0;
+}
+
+static int lexer_read_symbol(Lexer *lexer, Arena *arena, Token *token) {
+  // the first character of a symbol cannot be a digit.
+  if (lexer->cur >= lexer->vm_line_len || isdigit(lexer->vm_line[lexer->cur])) {
+    return -1;
+  }
+
+  size_t cur_tmp = lexer->cur;
+  while (cur_tmp < lexer->vm_line_len &&
+         is_symbol_char(lexer->vm_line[cur_tmp])) {
+    cur_tmp++;
+  }
+  if (lexer->cur == cur_tmp) {
+    return -1;
+  }
+
+  size_t token_value_len = cur_tmp - lexer->cur;
+  char *token_value = arena_alloc(arena, token_value_len + 1);
+  token_value[token_value_len] = '\0';
+  memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
+  *token = token_create3(TK_SYMBOL, token_value_len, token_value);
+  lexer->cur = cur_tmp;
   return 0;
 }
 
@@ -181,33 +245,48 @@ static int resolve_word(Lexer *lexer, Arena *arena, size_t n,
 static int lexer_tokenize(Lexer *lexer, Arena *arena, size_t vm_line_len,
                           const char vm_line[vm_line_len],
                           TokenList *out_tokens) {
-  size_t i = 0;
-  size_t len = 0;
+  lexer->cur = 0;
+  lexer->vm_line = vm_line;
+  lexer->vm_line_len = vm_line_len;
 
-  while (i < vm_line_len) {
-    while (i < vm_line_len && isspace(vm_line[i]))
-      i++;
+  Token token = {0};
+  char cur_char;
+  while (lexer->cur < lexer->vm_line_len) {
+    cur_char = lexer->vm_line[lexer->cur];
 
-    // Ignore the rest of the line if '//' is encountered.
-    if (i + 1 < vm_line_len && vm_line[i] == '/' && vm_line[i + 1] == '/') {
+    if (isspace(cur_char)) {
+      lexer->cur++;
+      continue;
+    }
+
+    if (lexer->cur + 1 < lexer->vm_line_len && cur_char == '/' &&
+        lexer->vm_line[lexer->cur + 1] == '/') {
       break;
     }
 
-    while (i + len < vm_line_len && !isspace(vm_line[i + len]))
-      len++;
-    if (len == 0) {
-      break;
+    if (isdigit(cur_char)) {
+      if (lexer_read_number(lexer, arena, &token) != 0) {
+        // only number can have digit as the first character.
+        return -1;
+      }
+      arena_da_append(arena, out_tokens, token);
+      continue;
     }
 
-    Token token = {0};
-    int res = resolve_word(lexer, arena, len, vm_line + i, &token);
-    if (res != 0) {
-      return -1;
+    if (is_keyword_char(cur_char) &&
+        lexer_read_keyword(lexer, arena, &token) == 0) {
+      arena_da_append(arena, out_tokens, token);
+      continue;
     }
-    arena_da_append(arena, out_tokens, token);
 
-    i += len;
-    len = 0;
+    if (is_symbol_char(cur_char) &&
+        lexer_read_symbol(lexer, arena, &token) == 0) {
+      arena_da_append(arena, out_tokens, token);
+      continue;
+    }
+
+    error_set("cannot parse token");
+    return -1;
   }
 
   return 0;

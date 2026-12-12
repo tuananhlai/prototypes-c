@@ -452,7 +452,18 @@ void test_translate() {
               "should output nothing for line with only whitespace characters",
           .vm_code = "             ",
           .expected_hack = "",
-      }};
+      },
+      {
+        .name = "should ignore comment attached to another token",
+        .vm_code = "push constant 1//comment",
+        .expected_hack = "@1\n"
+                        "D=A\n"
+                        "@SP\n"
+                        "AM=M+1\n"
+                        "A=A-1\n"
+                        "M=D\n",
+      },
+    };
   size_t test_case_len = sizeof(test_cases) / sizeof(test_cases[0]);
 
   for (size_t i = 0; i < test_case_len; i++) {
