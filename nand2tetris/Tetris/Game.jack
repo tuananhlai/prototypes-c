@@ -26,11 +26,11 @@ class Game {
 
     let playfieldCols = 10;
     let playfieldRows = 20;
-    let blockSize = 12;
+    let blockSize = 11;
     let playfield = BoolMatrix.new(playfieldCols, playfieldRows);
     let borderWidth = 1;
-    let playfieldWidthPx = (borderWidth * 2) + (blockSize * playfieldCols);
-    let playfieldHeightPx = (borderWidth * 2) + (blockSize * playfieldRows);
+    let playfieldWidthPx = (borderWidth * (playfieldCols + 1)) + (blockSize * playfieldCols);
+    let playfieldHeightPx = (borderWidth * (playfieldRows + 1)) + (blockSize * playfieldRows);
     // TODO: replace with SCREEN_WIDTH constants.
     let playfieldTopLeftX = ((512 - (playfieldWidthPx)) / 2) - 1;
     let playfieldTopLeftY = ((256 - (playfieldHeightPx)) / 2) - 1;
@@ -44,8 +44,8 @@ class Game {
 
   method void drawBlock(int x, int y, boolean color) {
     var int screenX, screenY;
-    let screenX = (playfieldTopLeftX + borderWidth) + (x * blockSize);
-    let screenY = (playfieldTopLeftY + borderWidth) + (y * blockSize);
+    let screenX = (playfieldTopLeftX + borderWidth) + (x * (blockSize + borderWidth));
+    let screenY = (playfieldTopLeftY + borderWidth) + (y * (blockSize + borderWidth));
 
     do Screen.setColor(color);
     do Screen.drawRectangle(screenX, screenY, screenX + blockSize - 1, screenY + blockSize - 1);
@@ -235,24 +235,19 @@ class Game {
   }
 
   method void renderPlayfieldBorder() {
-    var int tlX, tlY, brX, brY;
-
-    let tlX = playfieldTopLeftX;
-    let tlY = playfieldTopLeftY;
-    let brX = tlX + playfieldWidthPx - 1;
-    let brY = tlY + playfieldHeightPx - 1;
+    var int screenX, screenY;
 
     do Screen.setColor(true);
-    while(tlX < (playfieldTopLeftX + borderWidth)) {
-      do Screen.drawLine(tlX, tlY, tlX, brY);
-      do Screen.drawLine(tlX, tlY, brX, tlY);
-      do Screen.drawLine(brX, tlY, brX, brY);
-      do Screen.drawLine(tlX, brY, brX, brY);
-
-      let tlX = tlX + 1;
-      let tlY = tlY + 1;
-      let brX = brX - 1;
-      let brY = brY - 1;
+    
+    let screenX = playfieldTopLeftX;
+    while (screenX < (playfieldTopLeftX + playfieldWidthPx)) {
+      do Screen.drawLine(screenX, playfieldTopLeftY, screenX, playfieldTopLeftY + playfieldHeightPx - 1);
+      let screenX = screenX + blockSize + borderWidth;
+    }
+    let screenY = playfieldTopLeftY;
+    while (screenY < (playfieldTopLeftY + playfieldHeightPx)) {
+      do Screen.drawLine(playfieldTopLeftX, screenY, playfieldTopLeftX + playfieldWidthPx - 1, screenY);
+      let screenY = screenY + blockSize + borderWidth;
     }
 
     return;
