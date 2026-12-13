@@ -186,7 +186,7 @@ static const Token *lexer_read_keyword(Lexer *lexer, Arena *arena) {
 }
 
 // Read a number token. Return 0 if a token was read, -1 otherwise.
-static int lexer_read_number(Lexer *lexer, Arena *arena, Token *token) {
+static int lexer_read_number(Lexer *lexer, Arena *arena, Token *out_token) {
   assert(lexer->cur < lexer->vm_line_len);
   assert(isdigit((unsigned char)lexer->vm_line[lexer->cur]));
 
@@ -204,12 +204,12 @@ static int lexer_read_number(Lexer *lexer, Arena *arena, Token *token) {
   char *token_value = arena_alloc(arena, token_value_len + 1);
   token_value[token_value_len] = '\0';
   memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
-  *token = token_create3(TK_NUMBER, token_value_len, token_value);
+  *out_token = token_create3(TK_NUMBER, token_value_len, token_value);
   lexer->cur = cur_tmp;
   return 0;
 }
 
-static void lexer_read_symbol(Lexer *lexer, Arena *arena, Token *token) {
+static void lexer_read_symbol(Lexer *lexer, Arena *arena, Token *out_token) {
   assert(lexer->cur < lexer->vm_line_len);
   // the first character of a symbol cannot be a digit.
   assert(!isdigit(lexer->vm_line[lexer->cur]));
@@ -225,7 +225,7 @@ static void lexer_read_symbol(Lexer *lexer, Arena *arena, Token *token) {
   char *token_value = arena_alloc(arena, token_value_len + 1);
   token_value[token_value_len] = '\0';
   memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
-  *token = token_create3(TK_SYMBOL, token_value_len, token_value);
+  *out_token = token_create3(TK_SYMBOL, token_value_len, token_value);
   lexer->cur = cur_tmp;
 }
 
