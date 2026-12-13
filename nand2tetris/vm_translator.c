@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include <assert.h>
 #include <ctype.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -159,50 +160,44 @@ static bool is_symbol_char(char c) {
   return isalnum(c) || c == '_' || c == '.' || c == ':';
 }
 
-static int lexer_read_keyword(Lexer *lexer, Arena *arena, Token *token) {
-  if (lexer->cur >= lexer->vm_line_len) {
-    return -1;
-  }
+// Try reading a keyword token. Return nullptr if no keyword can be read. In which case,
+// the current character pointer is not updated.
+static const Token *lexer_read_keyword(Lexer *lexer, Arena *arena) {
+  assert(lexer->cur < lexer->vm_line_len);
+  assert(is_keyword_char(lexer->vm_line[lexer->cur]));
 
   size_t cur_tmp = lexer->cur;
   while (cur_tmp < lexer->vm_line_len &&
          is_keyword_char(lexer->vm_line[cur_tmp])) {
     cur_tmp++;
   }
-  if (lexer->cur == cur_tmp) {
-    return -1;
-  }
   // without this if-clause, `pushA` would be parsed as two tokens.
   if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
-    return -1;
+    return nullptr;
   }
 
   const Token *keyword_token = lexer_get_builtin_token(
       lexer, arena, cur_tmp - lexer->cur, lexer->vm_line + lexer->cur);
   if (keyword_token == nullptr) {
-    return -1;
+    return nullptr;
   }
   lexer->cur = cur_tmp;
-  *token = *keyword_token;
-  return 0;
+  return keyword_token;
 }
 
+// Read a number token. Return 0 if a token was read, -1 otherwise.
 static int lexer_read_number(Lexer *lexer, Arena *arena, Token *token) {
-  if (lexer->cur >= lexer->vm_line_len) {
-    return -1;
-  }
+  assert(lexer->cur < lexer->vm_line_len);
+  assert(isdigit((unsigned char)lexer->vm_line[lexer->cur]));
 
   size_t cur_tmp = lexer->cur;
-  while (cur_tmp < lexer->vm_line_len && isdigit(lexer->vm_line[cur_tmp])) {
+  while (cur_tmp < lexer->vm_line_len &&
+         isdigit((unsigned char)lexer->vm_line[cur_tmp])) {
     cur_tmp++;
-  }
-  if (lexer->cur == cur_tmp) {
-    return -1;
   }
   // without this if-clause, `123a` would be parsed as two tokens.
   if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
-    error_set("invalid number");
-    return -1;
+    return error_set("invalid number");
   }
 
   size_t token_value_len = cur_tmp - lexer->cur;
@@ -214,19 +209,16 @@ static int lexer_read_number(Lexer *lexer, Arena *arena, Token *token) {
   return 0;
 }
 
-static int lexer_read_symbol(Lexer *lexer, Arena *arena, Token *token) {
+static void lexer_read_symbol(Lexer *lexer, Arena *arena, Token *token) {
+  assert(lexer->cur < lexer->vm_line_len);
   // the first character of a symbol cannot be a digit.
-  if (lexer->cur >= lexer->vm_line_len || isdigit(lexer->vm_line[lexer->cur])) {
-    return -1;
-  }
+  assert(!isdigit(lexer->vm_line[lexer->cur]));
+  assert(is_symbol_char(lexer->vm_line[lexer->cur]));
 
   size_t cur_tmp = lexer->cur;
   while (cur_tmp < lexer->vm_line_len &&
          is_symbol_char(lexer->vm_line[cur_tmp])) {
     cur_tmp++;
-  }
-  if (lexer->cur == cur_tmp) {
-    return -1;
   }
 
   size_t token_value_len = cur_tmp - lexer->cur;
@@ -235,7 +227,6 @@ static int lexer_read_symbol(Lexer *lexer, Arena *arena, Token *token) {
   memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
   *token = token_create3(TK_SYMBOL, token_value_len, token_value);
   lexer->cur = cur_tmp;
-  return 0;
 }
 
 /**
@@ -273,14 +264,16 @@ static int lexer_tokenize(Lexer *lexer, Arena *arena, size_t vm_line_len,
       continue;
     }
 
-    if (is_keyword_char(cur_char) &&
-        lexer_read_keyword(lexer, arena, &token) == 0) {
-      arena_da_append(arena, out_tokens, token);
-      continue;
+    if (is_keyword_char(cur_char)) {
+      const Token *keyword_token = lexer_read_keyword(lexer, arena);
+      if (keyword_token) {
+        arena_da_append(arena, out_tokens, *keyword_token);
+        continue;
+      }
     }
 
-    if (is_symbol_char(cur_char) &&
-        lexer_read_symbol(lexer, arena, &token) == 0) {
+    if (is_symbol_char(cur_char)) {
+      lexer_read_symbol(lexer, arena, &token);
       arena_da_append(arena, out_tokens, token);
       continue;
     }
