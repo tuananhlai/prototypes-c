@@ -160,8 +160,8 @@ static bool is_symbol_char(char c) {
   return isalnum(c) || c == '_' || c == '.' || c == ':';
 }
 
-// Try reading a keyword token. Return nullptr if no keyword can be read. In which case,
-// the current character pointer is not updated.
+// Try reading a keyword token. Return nullptr if no keyword can be read. In
+// which case, the current character pointer is not updated.
 static const Token *lexer_read_keyword(Lexer *lexer, Arena *arena) {
   assert(lexer->cur < lexer->vm_line_len);
   assert(is_keyword_char(lexer->vm_line[lexer->cur]));
@@ -843,62 +843,61 @@ static const char *translator_gen_label(Translator *t) {
                        t->_label_idx++);
 }
 
-static int translator_translate_push(Translator *t, CommandPushArgs args,
-                                     char **out) {
+static void translator_translate_push(Translator *t, CommandPushArgs args,
+                                      char **out) {
   Arena *arena = &t->_line_arena;
 
   switch (args.segment) {
   case MS_ARGUMENT: {
     *out = arena_sprintf(arena, "@ARG\nD=M\n@%zu\nA=D+A\nD=M\n%s", args.index,
                          hack_asm_push);
-    return 0;
+    break;
   }
   case MS_LOCAL: {
     *out = arena_sprintf(arena, "@LCL\nD=M\n@%zu\nA=D+A\nD=M\n%s", args.index,
                          hack_asm_push);
-    return 0;
+    break;
   }
   case MS_STATIC: {
     *out = arena_sprintf(arena, "@%s.%zu\nD=M\n%s", t->_symbol_prefix,
                          args.index, hack_asm_push);
-    return 0;
+    break;
   }
   case MS_CONSTANT: {
     *out = arena_sprintf(arena, "@%zu\nD=A\n%s", args.index, hack_asm_push);
-    return 0;
+    break;
   }
   case MS_THIS: {
     *out = arena_sprintf(arena, "@THIS\nD=M\n@%zu\nA=D+A\nD=M\n%s", args.index,
                          hack_asm_push);
-    return 0;
+    break;
   }
   case MS_THAT: {
     *out = arena_sprintf(arena, "@THAT\nD=M\n@%zu\nA=D+A\nD=M\n%s", args.index,
                          hack_asm_push);
-    return 0;
+    break;
   }
   case MS_POINTER: {
-    if (args.index != 0 && args.index != 1) {
-      return error_set(
-          "error invalid index for pointer segment: expect 0 or 1, got %zu",
-          args.index);
-    }
-
+    // TODO: do the check during parsing stage.
+    assert((args.index == 0 || args.index == 1) &&
+           "expected index to be '0' or '1'");
     const char *src_addr = args.index == 0 ? "THIS" : "THAT";
     *out = arena_sprintf(arena, "@%s\nD=M\n%s", src_addr, hack_asm_push);
-    return 0;
+    break;
   }
   case MS_TEMP: {
     *out = arena_sprintf(arena, "@%zu\nD=M\n%s", TEMP_ADDR + args.index,
                          hack_asm_push);
-    return 0;
+    break;
+  }
+  default: {
+    assert(false && "unexpected memory segment encountered");
   }
   }
-  return error_set("unsupported segment: %d", args.segment);
 }
 
-static int translator_translate_pop(Translator *t, CommandPopArgs args,
-                                    char **out) {
+static void translator_translate_pop(Translator *t, CommandPopArgs args,
+                                     char **out) {
   Arena *arena = &t->_line_arena;
 
   switch (args.segment) {
@@ -916,30 +915,30 @@ static int translator_translate_pop(Translator *t, CommandPopArgs args,
     else if (args.segment == MS_THAT)
       dest_addr = "THAT";
     else
-      return -1;
+      assert(false && "unexpected memory segment encountered");
 
     *out = arena_sprintf(arena,
                          "@%zu\nD=A\n@%s\nD=D+M\n@R13\nM=D\n%s@R13\nA=M\nM=D\n",
                          args.index, dest_addr, hack_asm_pop);
-    return 0;
+    break;
   }
   case MS_TEMP: {
     *out = arena_sprintf(arena, "%s@%zu\nM=D\n", hack_asm_pop,
                          TEMP_ADDR + args.index);
-    return 0;
+    break;
   }
   case MS_POINTER: {
     const char *dest_addr = args.index == 0 ? "THIS" : "THAT";
     *out = arena_sprintf(arena, "%s@%s\nM=D\n", hack_asm_pop, dest_addr);
-    return 0;
+    break;
   }
   case MS_STATIC: {
     *out = arena_sprintf(arena, "%s@%s.%zu\nM=D\n", hack_asm_pop,
                          t->_symbol_prefix, args.index);
-    return 0;
+    break;
   }
   default: {
-    return error_set("unsupported segment: %d", args.segment);
+    assert(false && "unexpected memory segment encountered");
   }
   }
 }
@@ -960,14 +959,16 @@ static const char *translator_get_label(Translator *t, size_t n,
                        (int)n, label);
 }
 
-static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
+static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
   Arena *arena = &t->_line_arena;
 
   switch (cmd.kind) {
   case CMD_PUSH:
-    return translator_translate_push(t, cmd.args.push, out);
+    translator_translate_push(t, cmd.args.push, out);
+    break;
   case CMD_POP:
-    return translator_translate_pop(t, cmd.args.pop, out);
+    translator_translate_pop(t, cmd.args.pop, out);
+    break;
   case CMD_ADD:
   case CMD_SUB:
   case CMD_AND:
@@ -984,7 +985,7 @@ static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
 
     *out =
         arena_sprintf(arena, "@SP\nAM=M-1\nD=M\nA=A-1\n%s\n", set_data_reg_cmd);
-    return 0;
+    break;
   }
   case CMD_NEG:
   case CMD_NOT: {
@@ -995,7 +996,7 @@ static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
       set_data_reg_cmd = "M=!M";
 
     *out = arena_sprintf(arena, "@SP\nA=M-1\n%s\n", set_data_reg_cmd);
-    return 0;
+    break;
   }
   case CMD_EQ:
   case CMD_GT:
@@ -1024,19 +1025,19 @@ static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
                          "M=0\n"
                          "(%s)\n",
                          keep_true_label, conditional_jmp, keep_true_label);
-    return 0;
+    break;
   }
   case CMD_LBL: {
     CommandLblArgs args = cmd.args.lbl;
     *out = arena_sprintf(arena, "(%s)\n",
                          translator_get_label(t, args.symbol_len, args.symbol));
-    return 0;
+    break;
   }
   case CMD_GOTO: {
     CommandGotoArgs args = cmd.args.gotoz;
     *out = arena_sprintf(arena, "@%s\n0;JMP\n",
                          translator_get_label(t, args.symbol_len, args.symbol));
-    return 0;
+    break;
   }
   case CMD_IFGOTO: {
     CommandIfgotoArgs args = cmd.args.ifgoto;
@@ -1047,7 +1048,7 @@ static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
                          "@%s\n"
                          "D;JNE\n",
                          translator_get_label(t, args.symbol_len, args.symbol));
-    return 0;
+    break;
   }
   case CMD_CALL: {
     CommandCallArgs args = cmd.args.call;
@@ -1075,9 +1076,9 @@ static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
                          "(%s)\n",
                          return_addr, (int)args.fn_name_len, args.fn_name,
                          FN_FRAME_SIZE + args.n_args, return_addr);
-    return 0;
+    break;
   }
-  case CMD_FUNC:
+  case CMD_FUNC: {
     CommandFuncArgs args = cmd.args.func;
     if (t->_cur_func_name.cap < args.fn_name_len + 1) {
       t->_cur_func_name.cap = args.fn_name_len + 1;
@@ -1126,13 +1127,14 @@ static int translator_translate_cmd(Translator *t, Command cmd, char **out) {
                         (int)args.fn_name_len, args.fn_name, args.n_vars,
                         loop_label, loop_end_label, loop_label, loop_end_label);
     }
-    return 0;
+    break;
+  }
   case CMD_RET:
     *out = "@$RET\n0;JMP\n";
-    return 0;
+    break;
+  default:
+    assert(false && "unexpected command kind encountered");
   }
-
-  return error_set("unsupported command kind %d", cmd.kind);
 }
 
 int translator_translate_single(Translator *t, const char *symbol_prefix,
@@ -1164,10 +1166,7 @@ int translator_translate_single(Translator *t, const char *symbol_prefix,
     }
 
     char *hack = nullptr;
-    res = translator_translate_cmd(t, cmd, &hack);
-    if (res < 0) {
-      return -1;
-    }
+    translator_translate_cmd(t, cmd, &hack);
     if (fputs(hack, out) == EOF && ferror(out)) {
       return error_set("cannot write to destination: %s", strerror(errno));
     }
