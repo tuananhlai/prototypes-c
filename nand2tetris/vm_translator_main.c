@@ -127,19 +127,6 @@ cleanup:
   return retval;
 }
 
-void print_error(VmError err) {
-  if (err.kind == VM_ERR_UNSET)
-    return;
-
-  if (err.kind == VM_ERR_IO) {
-    fprintf(stderr, "%s\n", err.message);
-    return;
-  }
-
-  fprintf(stderr, "%s:%zu:%zu: %s\n", err.span.file, err.span.line,
-          err.span.col, err.message);
-}
-
 int main(int argc, char *argv[argc]) {
   if (argc != 2) {
     fprintf(stderr, "expect 1 argument, got %d\n", argc - 1);
@@ -211,7 +198,7 @@ int main(int argc, char *argv[argc]) {
   translator_translate(&code_translator, in_files_len, in_files, out_file,
                        &err);
   if (err.kind != VM_ERR_UNSET) {
-    print_error(err);
+    vm_error_print(&err, stderr);
     goto cleanup;
   }
   retval = EXIT_SUCCESS;

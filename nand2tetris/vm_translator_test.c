@@ -454,16 +454,16 @@ void test_translate() {
           .expected_hack = "",
       },
       {
-        .name = "should ignore comment attached to another token",
-        .vm_code = "push constant 1//comment",
-        .expected_hack = "@1\n"
-                        "D=A\n"
-                        "@SP\n"
-                        "AM=M+1\n"
-                        "A=A-1\n"
-                        "M=D\n",
+          .name = "should ignore comment attached to another token",
+          .vm_code = "push constant 1//comment",
+          .expected_hack = "@1\n"
+                           "D=A\n"
+                           "@SP\n"
+                           "AM=M+1\n"
+                           "A=A-1\n"
+                           "M=D\n",
       },
-    };
+  };
   size_t test_case_len = sizeof(test_cases) / sizeof(test_cases[0]);
 
   for (size_t i = 0; i < test_case_len; i++) {
@@ -473,16 +473,17 @@ void test_translate() {
     size_t out_len = 0;
     FILE *out = open_memstream(&out_buf, &out_len);
 
+    VmError err = {0};
     Translator t = {0};
     translator_init(&t);
-    int res = translator_translate_single(&t, "Test", in, out);
+    translator_translate_single(&t, "Test", in, out, &err);
     translator_deinit(&t);
     fclose(in);
     fclose(out);
 
-    if (!TEST_CHECK_(res == 0, "[case %zu] translator_translate() succeeded",
-                     i)) {
-      TEST_MSG("error: %s", error_get());
+    if (!TEST_CHECK_(err.kind == VM_ERR_UNSET,
+                     "[case %zu] translator_translate() succeeded", i)) {
+      TEST_MSG("error: %s", err.message);
       free(out_buf);
       continue;
     }
