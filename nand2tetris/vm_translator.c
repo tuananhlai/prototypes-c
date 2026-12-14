@@ -26,8 +26,22 @@ static int error_set(const char *fmt, ...) {
   return -1;
 }
 
-// Returns the message of the most recent error.
-static const char *error_get(void) { return g_err; }
+typedef enum {
+  VM_ERR_UNSET = 0,
+  VM_ERR_IO,
+} VmErrorKind;
+
+typedef struct {
+  const char *file;
+  size_t line;
+  size_t col;
+} Span;
+
+typedef struct {
+  VmErrorKind kind;
+  Span span;
+  char message[256];
+} VmError;
 
 typedef enum {
   TK_PUSH,
@@ -1183,8 +1197,9 @@ typedef struct {
 } VmInputFile;
 
 /** Translate the given input files and write the result to `out`. */
-int translator_translate(Translator *t, size_t in_files_len,
-                         VmInputFile in_files[in_files_len], FILE *out) {
+void translator_translate(Translator *t, size_t in_files_len,
+                          VmInputFile in_files[in_files_len], FILE *out,
+                          VmError *out_err) {
   const char *setup_sp_asm = "@256\n"
                              "D=A\n"
                              "@SP\n"
@@ -1290,35 +1305,39 @@ int translator_translate(Translator *t, size_t in_files_len,
   FILE *call_sys_init_vm_file =
       fmemopen((void *)call_sys_init_vm, strlen(call_sys_init_vm), "r");
 
-  int retval = -1;
   if (fputs(setup_sp_asm, out) == EOF) {
-    error_set("cannot write setup stack pointer asm");
+    out_err->kind = VM_ERR_IO;
+    snprintf(out_err->message, sizeof(out_err->message),
+             "cannot write initialization code");
     goto cleanup;
   }
   if (translator_translate_single(t, "", call_sys_init_vm_file, out) < 0) {
-    error_set("cannot write bootstrap vm code");
+    out_err->kind = VM_ERR_IO;
+    snprintf(out_err->message, sizeof(out_err->message),
+             "cannot write bootstrap vm code");
     goto cleanup;
   }
   if (fputs(return_routine_asm, out) == EOF) {
-    error_set("cannot write return routine asm");
+    out_err->kind = VM_ERR_IO;
+    snprintf(out_err->message, sizeof(out_err->message),
+             "cannot write return routine asm");
     goto cleanup;
   }
   if (fputs(call_routine_asm, out) == EOF) {
-    error_set("cannot write call routine asm");
+    out_err->kind = VM_ERR_IO;
+    snprintf(out_err->message, sizeof(out_err->message),
+             "cannot write call routine asm");
     goto cleanup;
   }
 
   for (size_t i = 0; i < in_files_len; i++) {
     if (translator_translate_single(t, in_files[i].symbol_prefix, in_files[i].f,
                                     out) < 0) {
-      error_set("cannot translate file (symbol_prefix = %s)",
-                in_files[i].symbol_prefix);
+      // error_set("cannot translate file (symbol_prefix = %s)",
+      //           in_files[i].symbol_prefix);
       goto cleanup;
     }
   }
-
-  retval = 0;
 cleanup:
   fclose(call_sys_init_vm_file);
-  return retval;
 }
