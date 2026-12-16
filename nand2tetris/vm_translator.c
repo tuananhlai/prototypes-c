@@ -22,22 +22,22 @@ typedef struct {
   const char *file;
   size_t line;
   size_t col;
-} Span;
+} SourceLoc;
 
 typedef struct {
   VmErrorKind kind;
-  Span span;
+  SourceLoc loc;
   char message[256];
 } VmError;
 
 [[gnu::format(printf, 4, 5)]]
-void vm_error_set(VmError *err, VmErrorKind kind, Span span, const char *fmt,
-                  ...) {
+void vm_error_set(VmError *err, VmErrorKind kind, SourceLoc loc,
+                  const char *fmt, ...) {
   if (err == nullptr)
     return;
   assert(err->kind == VM_ERR_UNSET);
   err->kind = kind;
-  err->span = span;
+  err->loc = loc;
   va_list args;
   va_start(args, fmt);
   vsnprintf(err->message, sizeof(err->message), fmt, args);
@@ -55,8 +55,8 @@ int vm_error_print(const VmError *err, FILE *f) {
     return 0;
   }
 
-  if (fprintf(f, "%s:%zu:%zu: %s\n", err->span.file, err->span.line,
-              err->span.col, err->message) < 0) {
+  if (fprintf(f, "%s:%zu:%zu: %s\n", err->loc.file, err->loc.line, err->loc.col,
+              err->message) < 0) {
     return -1;
   }
 
@@ -64,7 +64,7 @@ int vm_error_print(const VmError *err, FILE *f) {
 }
 
 typedef enum {
-  TK_PUSH,
+  TK_PUSH = 0,
   TK_POP,
   TK_ADD,
   TK_SUB,
@@ -93,13 +93,56 @@ typedef enum {
   TK_CALL,
 } TokenKind;
 
+static const char *const keywords[] = {
+    [TK_PUSH] = "push",
+    [TK_POP] = "pop",
+    [TK_ADD] = "add",
+    [TK_SUB] = "sub",
+    [TK_NEG] = "neg",
+    [TK_EQ] = "eq",
+    [TK_GT] = "gt",
+    [TK_LT] = "lt",
+    [TK_AND] = "and",
+    [TK_OR] = "or",
+    [TK_NOT] = "not",
+    [TK_CONSTANT] = "constant",
+    [TK_LOCAL] = "local",
+    [TK_ARGUMENT] = "argument",
+    [TK_THIS] = "this",
+    [TK_THAT] = "that",
+    [TK_TEMP] = "temp",
+    [TK_STATIC] = "static",
+    [TK_POINTER] = "pointer",
+    [TK_LABEL] = "label",
+    [TK_IFGOTO] = "if-goto",
+    [TK_GOTO] = "goto",
+    [TK_FUNCTION] = "function",
+    [TK_RETURN] = "return",
+    [TK_CALL] = "call",
+};
+
+static const size_t NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
+
 typedef struct {
   TokenKind kind;
+  // A reference to the current input line. Not owned by this struct.
   const char *val;
   size_t val_len;
 } Token;
 
-static Token token_create(TokenKind kind) { return (Token){.kind = kind}; }
+static int keyword_to_token_kind(size_t n, const char keyword[n],
+                                 TokenKind *out) {
+  for (size_t i = 0; i < NUM_KEYWORDS; i++) {
+    if (keywords[i] == nullptr)
+      continue;
+    if (strncmp(keywords[i], keyword, n) == 0) {
+      *out = (TokenKind)i;
+      return 0;
+    }
+  }
+
+  return -1;
+}
 
 static Token token_create3(TokenKind kind, size_t val_len,
                            const char val[val_len]) {
@@ -111,80 +154,17 @@ static Token token_create3(TokenKind kind, size_t val_len,
 }
 
 typedef struct {
-  char *key;
-  Token value;
-} TokenMapEntry;
-
-TokenMapEntry *tm_create(void) {
-  TokenMapEntry *retval = nullptr;
-  shput(retval, "push", token_create(TK_PUSH));
-  shput(retval, "pop", token_create(TK_POP));
-  shput(retval, "add", token_create(TK_ADD));
-  shput(retval, "sub", token_create(TK_SUB));
-  shput(retval, "neg", token_create(TK_NEG));
-  shput(retval, "eq", token_create(TK_EQ));
-  shput(retval, "gt", token_create(TK_GT));
-  shput(retval, "lt", token_create(TK_LT));
-  shput(retval, "and", token_create(TK_AND));
-  shput(retval, "or", token_create(TK_OR));
-  shput(retval, "not", token_create(TK_NOT));
-  shput(retval, "constant", token_create(TK_CONSTANT));
-  shput(retval, "local", token_create(TK_LOCAL));
-  shput(retval, "argument", token_create(TK_ARGUMENT));
-  shput(retval, "this", token_create(TK_THIS));
-  shput(retval, "that", token_create(TK_THAT));
-  shput(retval, "static", token_create(TK_STATIC));
-  shput(retval, "temp", token_create(TK_TEMP));
-  shput(retval, "pointer", token_create(TK_POINTER));
-  shput(retval, "label", token_create(TK_LABEL));
-  shput(retval, "if-goto", token_create(TK_IFGOTO));
-  shput(retval, "goto", token_create(TK_GOTO));
-  shput(retval, "function", token_create(TK_FUNCTION));
-  shput(retval, "return", token_create(TK_RETURN));
-  shput(retval, "call", token_create(TK_CALL));
-  return retval;
-}
-
-static const Token *tm_get(TokenMapEntry *tm, const char *keyword) {
-  TokenMapEntry *retval = shgetp_null(tm, keyword);
-  if (retval == nullptr) {
-    return nullptr;
-  }
-  return &retval->value;
-}
-
-static void tm_destroy(TokenMapEntry *tm) { shfree(tm); }
-
-typedef struct {
   Token *items;
   size_t count;
   size_t capacity;
 } TokenList;
 
 typedef struct {
-  TokenMapEntry *builtin_tokens;
   // Index of the character current being processed.
   size_t cur;
-  const char *vm_line;
-  size_t vm_line_len;
+  const char *cur_vm_line;
+  size_t cur_vm_line_len;
 } Lexer;
-
-static void lexer_init(Lexer *lexer) { lexer->builtin_tokens = tm_create(); }
-
-static void lexer_deinit(Lexer *lexer) { tm_destroy(lexer->builtin_tokens); }
-
-static const Token *lexer_get_builtin_token(Lexer *lexer, Arena *arena,
-                                            size_t n, const char word[n]) {
-  // Allocate memory for the null-terminated map key. Free it immediately after
-  // usage.
-  Arena_Mark mark = arena_snapshot(arena);
-  char *key = arena_alloc(arena, n + 1);
-  memcpy(key, word, n);
-  key[n] = '\0';
-  const Token *builtin_token = tm_get(lexer->builtin_tokens, key);
-  arena_rewind(arena, mark);
-  return builtin_token;
-}
 
 static bool is_keyword_char(char c) {
   return (c >= 'a' && c <= 'z') || c == '-';
@@ -194,73 +174,72 @@ static bool is_symbol_char(char c) {
   return isalnum(c) || c == '_' || c == '.' || c == ':';
 }
 
-// Try reading a keyword token. Return nullptr if no keyword can be read. In
-// which case, the current character pointer is not updated.
-static const Token *lexer_read_keyword(Lexer *lexer, Arena *arena) {
-  assert(lexer->cur < lexer->vm_line_len);
-  assert(is_keyword_char(lexer->vm_line[lexer->cur]));
+static int lexer_read_keyword(Lexer *lexer, Token *out_token) {
+  assert(lexer->cur < lexer->cur_vm_line_len);
+  assert(is_keyword_char(lexer->cur_vm_line[lexer->cur]));
 
   size_t cur_tmp = lexer->cur;
-  while (cur_tmp < lexer->vm_line_len &&
-         is_keyword_char(lexer->vm_line[cur_tmp])) {
+  while (cur_tmp < lexer->cur_vm_line_len &&
+         is_keyword_char(lexer->cur_vm_line[cur_tmp])) {
     cur_tmp++;
   }
   // without this if-clause, `pushA` would be parsed as two tokens.
-  if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
-    return nullptr;
+  if (cur_tmp < lexer->cur_vm_line_len &&
+      is_symbol_char(lexer->cur_vm_line[cur_tmp])) {
+    return -1;
   }
 
-  const Token *keyword_token = lexer_get_builtin_token(
-      lexer, arena, cur_tmp - lexer->cur, lexer->vm_line + lexer->cur);
-  if (keyword_token == nullptr) {
-    return nullptr;
+  TokenKind kind;
+  if (keyword_to_token_kind(cur_tmp - lexer->cur,
+                            lexer->cur_vm_line + lexer->cur, &kind) != 0) {
+    return -1;
   }
+
+  *out_token = token_create3(kind, cur_tmp - lexer->cur,
+                             lexer->cur_vm_line + lexer->cur);
   lexer->cur = cur_tmp;
-  return keyword_token;
+  return 0;
 }
 
 // Read a number token. Return 0 if a token was read, -1 otherwise.
-static void lexer_read_number(Lexer *lexer, Arena *arena, Token *out_token,
+static void lexer_read_number(Lexer *lexer, Token *out_token,
                               VmError *out_err) {
-  assert(lexer->cur < lexer->vm_line_len);
-  assert(isdigit((unsigned char)lexer->vm_line[lexer->cur]));
+  assert(lexer->cur < lexer->cur_vm_line_len);
+  assert(isdigit((unsigned char)lexer->cur_vm_line[lexer->cur]));
 
   size_t cur_tmp = lexer->cur;
-  while (cur_tmp < lexer->vm_line_len &&
-         isdigit((unsigned char)lexer->vm_line[cur_tmp])) {
+  while (cur_tmp < lexer->cur_vm_line_len &&
+         isdigit((unsigned char)lexer->cur_vm_line[cur_tmp])) {
     cur_tmp++;
   }
   // without this if-clause, `123a` would be parsed as two tokens.
-  if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0}, "invalid number literal");
+  if (cur_tmp < lexer->cur_vm_line_len &&
+      is_symbol_char(lexer->cur_vm_line[cur_tmp])) {
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+                 "invalid number literal '%.*s'", (int)(cur_tmp - lexer->cur),
+                 lexer->cur_vm_line + lexer->cur);
     return;
   }
 
-  size_t token_value_len = cur_tmp - lexer->cur;
-  char *token_value = arena_alloc(arena, token_value_len + 1);
-  token_value[token_value_len] = '\0';
-  memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
-  *out_token = token_create3(TK_NUMBER, token_value_len, token_value);
+  *out_token = token_create3(TK_NUMBER, cur_tmp - lexer->cur,
+                             lexer->cur_vm_line + lexer->cur);
   lexer->cur = cur_tmp;
 }
 
-static void lexer_read_symbol(Lexer *lexer, Arena *arena, Token *out_token) {
-  assert(lexer->cur < lexer->vm_line_len);
+static void lexer_read_symbol(Lexer *lexer, Token *out_token) {
+  assert(lexer->cur < lexer->cur_vm_line_len);
   // the first character of a symbol cannot be a digit.
-  assert(!isdigit(lexer->vm_line[lexer->cur]));
-  assert(is_symbol_char(lexer->vm_line[lexer->cur]));
+  assert(!isdigit(lexer->cur_vm_line[lexer->cur]));
+  assert(is_symbol_char(lexer->cur_vm_line[lexer->cur]));
 
   size_t cur_tmp = lexer->cur;
-  while (cur_tmp < lexer->vm_line_len &&
-         is_symbol_char(lexer->vm_line[cur_tmp])) {
+  while (cur_tmp < lexer->cur_vm_line_len &&
+         is_symbol_char(lexer->cur_vm_line[cur_tmp])) {
     cur_tmp++;
   }
 
-  size_t token_value_len = cur_tmp - lexer->cur;
-  char *token_value = arena_alloc(arena, token_value_len + 1);
-  token_value[token_value_len] = '\0';
-  memcpy(token_value, lexer->vm_line + lexer->cur, token_value_len);
-  *out_token = token_create3(TK_SYMBOL, token_value_len, token_value);
+  *out_token = token_create3(TK_SYMBOL, cur_tmp - lexer->cur,
+                             lexer->cur_vm_line + lexer->cur);
   lexer->cur = cur_tmp;
 }
 
@@ -272,26 +251,26 @@ static void lexer_tokenize(Lexer *lexer, Arena *arena, size_t vm_line_len,
                            const char vm_line[vm_line_len],
                            TokenList *out_tokens, VmError *out_err) {
   lexer->cur = 0;
-  lexer->vm_line = vm_line;
-  lexer->vm_line_len = vm_line_len;
+  lexer->cur_vm_line = vm_line;
+  lexer->cur_vm_line_len = vm_line_len;
 
   Token token = {0};
   char cur_char;
-  while (lexer->cur < lexer->vm_line_len) {
-    cur_char = lexer->vm_line[lexer->cur];
+  while (lexer->cur < lexer->cur_vm_line_len) {
+    cur_char = lexer->cur_vm_line[lexer->cur];
 
     if (isspace(cur_char)) {
       lexer->cur++;
       continue;
     }
 
-    if (lexer->cur + 1 < lexer->vm_line_len && cur_char == '/' &&
-        lexer->vm_line[lexer->cur + 1] == '/') {
+    if (lexer->cur + 1 < lexer->cur_vm_line_len && cur_char == '/' &&
+        lexer->cur_vm_line[lexer->cur + 1] == '/') {
       break;
     }
 
     if (isdigit(cur_char)) {
-      lexer_read_number(lexer, arena, &token, out_err);
+      lexer_read_number(lexer, &token, out_err);
       if (out_err->kind != VM_ERR_UNSET) {
         return;
       }
@@ -299,21 +278,18 @@ static void lexer_tokenize(Lexer *lexer, Arena *arena, size_t vm_line_len,
       continue;
     }
 
-    if (is_keyword_char(cur_char)) {
-      const Token *keyword_token = lexer_read_keyword(lexer, arena);
-      if (keyword_token) {
-        arena_da_append(arena, out_tokens, *keyword_token);
-        continue;
-      }
-    }
-
-    if (is_symbol_char(cur_char)) {
-      lexer_read_symbol(lexer, arena, &token);
+    if (is_keyword_char(cur_char) && lexer_read_keyword(lexer, &token) == 0) {
       arena_da_append(arena, out_tokens, token);
       continue;
     }
 
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0}, "invalid token '%c'",
+    if (is_symbol_char(cur_char)) {
+      lexer_read_symbol(lexer, &token);
+      arena_da_append(arena, out_tokens, token);
+      continue;
+    }
+
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0}, "invalid token '%c'",
                  cur_char);
     return;
   }
@@ -472,12 +448,13 @@ static const char *hack_asm_push = "@SP\nAM=M+1\nA=A-1\nM=D\n";
 static void parser_read_segment(Parser *p, MemorySegment *out_ms,
                                 VmError *out_err) {
   if (p->cur >= p->tokens->count) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0},
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
                  "expected memory segment, got end of line");
     return;
   }
 
-  switch (p->tokens->items[p->cur].kind) {
+  Token cur_tok = p->tokens->items[p->cur];
+  switch (cur_tok.kind) {
   case TK_CONSTANT: {
     *out_ms = MS_CONSTANT;
     break;
@@ -511,7 +488,9 @@ static void parser_read_segment(Parser *p, MemorySegment *out_ms,
     break;
   }
   default: {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0}, "expected memory segment");
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+                 "expected memory segment, got '%.*s'", (int)cur_tok.val_len,
+                 cur_tok.val);
     return;
   }
   }
@@ -519,25 +498,33 @@ static void parser_read_segment(Parser *p, MemorySegment *out_ms,
   p->cur++;
 }
 
+#define VM_NUMBER_MAX 32767
+
 static void parser_read_number(Parser *p, size_t *out_num, VmError *out_err) {
   if (p->cur >= p->tokens->count) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0},
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
                  "expected number, got end of line");
     return;
   }
-  if (p->tokens->items[p->cur].kind != TK_NUMBER) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0}, "expected number");
+  Token token = p->tokens->items[p->cur];
+  if (token.kind != TK_NUMBER) {
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+                 "expected number, got '%.*s'", (int)token.val_len, token.val);
     return;
   }
 
-  Token token = p->tokens->items[p->cur];
   char num_str[token.val_len + 1];
   num_str[token.val_len] = '\0';
   memcpy(num_str, token.val, token.val_len);
 
   int num = atoi(num_str);
   assert(num >= 0);
-  // TODO: validate maximum value.
+  if (num > VM_NUMBER_MAX) {
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+                 "number literal '%.*s' exceeds maximum value",
+                 (int)token.val_len, token.val);
+    return;
+  }
 
   *out_num = num;
   p->cur++;
@@ -548,18 +535,24 @@ static void parser_read_eol(Parser *p, VmError *out_err) {
     return;
   }
 
-  vm_error_set(out_err, VM_ERR_GENERIC, (Span){0}, "expected eol");
+  Token cur_tok = p->tokens->items[p->cur];
+  vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+               "expected end of line, got '%.*s'", (int)cur_tok.val_len,
+               cur_tok.val);
 }
 
 static void parser_read_symbol(Parser *p, size_t *out_n,
                                const char **out_symbol, VmError *out_err) {
   if (p->cur >= p->tokens->count) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0},
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
                  "expected symbol, got end of line");
     return;
   }
-  if (p->tokens->items[p->cur].kind != TK_SYMBOL) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (Span){0}, "expect symbol at token");
+  Token cur_tok = p->tokens->items[p->cur];
+  if (cur_tok.kind != TK_SYMBOL) {
+    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+                 "expected symbol, got '%.*s'", (int)cur_tok.val_len,
+                 cur_tok.val);
     return;
   }
 
@@ -586,7 +579,8 @@ static void parser_parse_line(Parser *p, const TokenList *tokens,
 
   p->cur = 0;
   p->tokens = tokens;
-  TokenKind cur_token_kind = p->tokens->items[p->cur].kind;
+  Token cur_tok = p->tokens->items[p->cur];
+  TokenKind cur_token_kind = cur_tok.kind;
   if (cur_token_kind == TK_PUSH) {
     p->cur++;
     MemorySegment segment = {0};
@@ -600,9 +594,9 @@ static void parser_parse_line(Parser *p, const TokenList *tokens,
       return;
 
     if (segment == MS_POINTER && index != 0 && index != 1) {
-      vm_error_set(out_err, VM_ERR_GENERIC, (Span){0},
-                   "invalid index for pointer segment: expect 0 or 1, got %zu",
-                   index);
+      vm_error_set(
+          out_err, VM_ERR_GENERIC, (SourceLoc){0},
+          "invalid index for pointer segment: expect 0 or 1, got '%zu'", index);
       return;
     }
 
@@ -623,7 +617,7 @@ static void parser_parse_line(Parser *p, const TokenList *tokens,
       return;
 
     if (segment == MS_CONSTANT) {
-      vm_error_set(out_err, VM_ERR_GENERIC, (Span){0},
+      vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
                    "cannot pop into constant segment");
       return;
     }
@@ -634,9 +628,9 @@ static void parser_parse_line(Parser *p, const TokenList *tokens,
       return;
 
     if (segment == MS_POINTER && index != 0 && index != 1) {
-      vm_error_set(out_err, VM_ERR_GENERIC, (Span){0},
-                   "invalid index for pointer segment: expect 0 or 1, got %zu",
-                   index);
+      vm_error_set(
+          out_err, VM_ERR_GENERIC, (SourceLoc){0},
+          "invalid index for pointer segment: expect 0 or 1, got '%zu'", index);
       return;
     }
 
@@ -813,7 +807,8 @@ static void parser_parse_line(Parser *p, const TokenList *tokens,
     return;
   }
 
-  assert(false && "unexpected token kind encountered");
+  vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+               "invalid command '%.*s'", (int)cur_tok.val_len, cur_tok.val);
 }
 
 /**
@@ -867,7 +862,6 @@ typedef struct {
 
 void translator_init(Translator *t) {
   t->_lexer = (Lexer){0};
-  lexer_init(&t->_lexer);
   t->_parser = (Parser){0};
   parser_init(&t->_parser);
   t->_line_arena = (Arena){0};
@@ -880,7 +874,6 @@ void translator_deinit(Translator *t) {
   t->_cur_func_name.len = 0;
   t->_cur_func_name.cap = 0;
   free(t->_cur_func_name.data);
-  lexer_deinit(&t->_lexer);
   arena_free(&t->_line_arena);
 }
 
@@ -1216,7 +1209,7 @@ void translator_translate_single(Translator *t, const char *symbol_prefix,
     char *hack = nullptr;
     translator_translate_cmd(t, cmd, &hack);
     if (fputs(hack, out) == EOF && ferror(out)) {
-      vm_error_set(out_err, VM_ERR_IO, (Span){0},
+      vm_error_set(out_err, VM_ERR_IO, (SourceLoc){0},
                    "cannot write to destination: %s", strerror(errno));
       return;
     }
@@ -1340,7 +1333,7 @@ void translator_translate(Translator *t, size_t in_files_len,
       fmemopen((void *)call_sys_init_vm, strlen(call_sys_init_vm), "r");
 
   if (fputs(setup_sp_asm, out) == EOF) {
-    vm_error_set(out_err, VM_ERR_IO, (Span){0},
+    vm_error_set(out_err, VM_ERR_IO, (SourceLoc){0},
                  "cannot write initialization code");
     goto cleanup;
   }
@@ -1351,12 +1344,12 @@ void translator_translate(Translator *t, size_t in_files_len,
   }
 
   if (fputs(return_routine_asm, out) == EOF) {
-    vm_error_set(out_err, VM_ERR_IO, (Span){0},
+    vm_error_set(out_err, VM_ERR_IO, (SourceLoc){0},
                  "cannot write return routine asm");
     goto cleanup;
   }
   if (fputs(call_routine_asm, out) == EOF) {
-    vm_error_set(out_err, VM_ERR_IO, (Span){0},
+    vm_error_set(out_err, VM_ERR_IO, (SourceLoc){0},
                  "cannot write call routine asm");
     goto cleanup;
   }

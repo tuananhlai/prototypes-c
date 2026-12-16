@@ -13,6 +13,7 @@ void test_translate() {
     const char *name;
     const char *vm_code;
     const char *expected_hack;
+    VmErrorKind expected_err;
   } test_cases[] = {
       {
           .name = "should translate 'push constant'",
@@ -23,6 +24,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push local'",
@@ -36,6 +38,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop local'",
@@ -52,6 +55,7 @@ void test_translate() {
                            "@R13\n"
                            "A=M\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push argument'",
@@ -65,6 +69,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop argument'",
@@ -81,6 +86,7 @@ void test_translate() {
                            "@R13\n"
                            "A=M\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push this'",
@@ -94,6 +100,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop this'",
@@ -110,6 +117,7 @@ void test_translate() {
                            "@R13\n"
                            "A=M\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push that'",
@@ -123,6 +131,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop that'",
@@ -139,6 +148,7 @@ void test_translate() {
                            "@R13\n"
                            "A=M\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push temp'",
@@ -149,6 +159,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop temp'",
@@ -158,6 +169,7 @@ void test_translate() {
                            "D=M\n"
                            "@11\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push pointer 0'",
@@ -168,6 +180,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push pointer 1'",
@@ -178,6 +191,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop pointer 0'",
@@ -187,6 +201,7 @@ void test_translate() {
                            "D=M\n"
                            "@THIS\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop pointer 1'",
@@ -196,6 +211,7 @@ void test_translate() {
                            "D=M\n"
                            "@THAT\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'push static'",
@@ -206,6 +222,7 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'pop static'",
@@ -215,6 +232,7 @@ void test_translate() {
                            "D=M\n"
                            "@Test.5\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'add'",
@@ -224,6 +242,7 @@ void test_translate() {
                            "D=M\n"
                            "A=A-1\n"
                            "M=D+M\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'eq'",
@@ -241,6 +260,7 @@ void test_translate() {
                            "A=M-1\n"
                            "M=0\n"
                            "(Test$L0)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'gt'",
@@ -258,6 +278,7 @@ void test_translate() {
                            "A=M-1\n"
                            "M=0\n"
                            "(Test$L0)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'lt'",
@@ -275,6 +296,7 @@ void test_translate() {
                            "A=M-1\n"
                            "M=0\n"
                            "(Test$L0)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'not'",
@@ -282,6 +304,7 @@ void test_translate() {
           .expected_hack = "@SP\n"
                            "A=M-1\n"
                            "M=!M\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'neg'",
@@ -289,6 +312,7 @@ void test_translate() {
           .expected_hack = "@SP\n"
                            "A=M-1\n"
                            "M=-M\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'sub'",
@@ -298,6 +322,7 @@ void test_translate() {
                            "D=M\n"
                            "A=A-1\n"
                            "M=M-D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'and'",
@@ -307,6 +332,7 @@ void test_translate() {
                            "D=M\n"
                            "A=A-1\n"
                            "M=D&M\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'or'",
@@ -316,23 +342,27 @@ void test_translate() {
                            "D=M\n"
                            "A=A-1\n"
                            "M=D|M\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'label'",
           .vm_code = "label TEST\n",
           .expected_hack = "(TEST)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'goto'",
           .vm_code = "goto TEST\n",
           .expected_hack = "@TEST\n"
                            "0;JMP\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           // regression test for incorrect format specifier (%*s vs %.*s)
           .name = "should not include comment in Hack ASM output",
           .vm_code = "label TEST // comment\n",
           .expected_hack = "(TEST)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'if-goto'",
@@ -342,6 +372,7 @@ void test_translate() {
                            "D=M\n"
                            "@TEST\n"
                            "D;JNE\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate 'call'",
@@ -361,6 +392,7 @@ void test_translate() {
                            "@$CALL\n"
                            "0;JMP\n"
                            "($ret.0)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should translate function declaration",
@@ -384,6 +416,7 @@ void test_translate() {
                            "@Test$L0\n"
                            "0;JMP\n"
                            "(Test$L1)\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name =
@@ -426,16 +459,19 @@ void test_translate() {
                            "(Test$END)\n"
                            "@$RET\n"
                            "0;JMP\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should output nothing for empty input",
           .vm_code = "",
           .expected_hack = "",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should ignore comment line",
           .vm_code = "// comment",
           .expected_hack = "",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should ignore extra whitespaces",
@@ -446,12 +482,14 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name =
               "should output nothing for line with only whitespace characters",
           .vm_code = "             ",
           .expected_hack = "",
+          .expected_err = VM_ERR_UNSET,
       },
       {
           .name = "should ignore comment attached to another token",
@@ -462,11 +500,47 @@ void test_translate() {
                            "AM=M+1\n"
                            "A=A-1\n"
                            "M=D\n",
+          .expected_err = VM_ERR_UNSET,
+      },
+      {
+          .name = "should return error on invalid character",
+          .vm_code = "&",
+          .expected_err = VM_ERR_GENERIC,
+      },
+      {
+          .name = "should return error on invalid number literal",
+          .vm_code = "1m",
+          .expected_err = VM_ERR_GENERIC,
+      },
+      {
+          .name = "should return error on invalid command token",
+          .vm_code = "pointer",
+          .expected_err = VM_ERR_GENERIC,
+      },
+      {
+          .name =
+              "should return error when command doesn't have enough arguments",
+          .vm_code = "push",
+          .expected_err = VM_ERR_GENERIC,
+      },
+      {
+          .name = "should return error when command argument has different "
+                  "type than expected",
+          .vm_code = "push 1",
+          .expected_err = VM_ERR_GENERIC,
+      },
+      {
+          .name =
+              "should return error if more arguments are passed than expected",
+          .vm_code = "push constant 1 2",
+          .expected_err = VM_ERR_GENERIC,
       },
   };
   size_t test_case_len = sizeof(test_cases) / sizeof(test_cases[0]);
 
   for (size_t i = 0; i < test_case_len; i++) {
+    TEST_CASE(test_cases[i].name);
+
     FILE *in = fmemopen((void *)test_cases[i].vm_code,
                         strlen(test_cases[i].vm_code), "r");
     char *out_buf = NULL;
@@ -481,19 +555,23 @@ void test_translate() {
     fclose(in);
     fclose(out);
 
-    if (!TEST_CHECK_(err.kind == VM_ERR_UNSET,
-                     "[case %zu] translator_translate() succeeded", i)) {
-      TEST_MSG("error: %s", err.message);
-      free(out_buf);
-      continue;
+    if (test_cases[i].expected_err != VM_ERR_UNSET) {
+      TEST_CHECK_(test_cases[i].expected_err == err.kind,
+                  "expected err: %d, actual: %d (%s)",
+                  test_cases[i].expected_err, err.kind, err.message);
+      goto loop_cleanup;
     }
 
-    if (!TEST_CHECK_(strcmp(out_buf, test_cases[i].expected_hack) == 0, "%s",
-                     test_cases[i].name)) {
-      TEST_MSG("expected:\n%s", test_cases[i].expected_hack);
-      TEST_MSG("actual:\n%s", out_buf);
+    if (!TEST_CHECK_(err.kind == VM_ERR_UNSET, "unexpected err: %d (%s)",
+                     err.kind, err.message)) {
+      goto loop_cleanup;
     }
 
+    TEST_CHECK_(strcmp(out_buf, test_cases[i].expected_hack) == 0,
+                "expected:\n%s\nactual:\n%s", test_cases[i].expected_hack,
+                out_buf);
+
+  loop_cleanup:
     free(out_buf);
   }
 }
