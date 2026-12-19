@@ -195,8 +195,8 @@ int main(int argc, char *argv[argc]) {
 
   VmError err = {0};
   translator_init(&code_translator);
-  translator_translate(&code_translator, in_files_len, in_files, out_file,
-                       &err);
+  translator_translate(&code_translator, in_files_len, in_files, false,
+                       out_file, &err);
   if (err.kind != VM_ERR_UNSET) {
     vm_error_print(&err, stderr);
     goto cleanup;

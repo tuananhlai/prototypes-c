@@ -543,6 +543,9 @@ void test_translate() {
 
     FILE *in = fmemopen((void *)test_cases[i].vm_code,
                         strlen(test_cases[i].vm_code), "r");
+    VmSourceFile files[] = {
+        {.f = in, .symbol_prefix = "Test"},
+    };
     char *out_buf = NULL;
     size_t out_len = 0;
     FILE *out = open_memstream(&out_buf, &out_len);
@@ -550,7 +553,7 @@ void test_translate() {
     VmError err = {0};
     Translator t = {0};
     translator_init(&t);
-    translator_translate_single(&t, "Test", in, out, &err);
+    translator_translate(&t, sizeof(files) / sizeof(files[0]), files, true, out, &err);
     translator_deinit(&t);
     fclose(in);
     fclose(out);
