@@ -216,7 +216,7 @@ static void lexer_read_number(Lexer *lexer, Token *out_token,
   if (cur_tmp < lexer->cur_vm_line_len &&
       is_symbol_char(lexer->cur_vm_line[cur_tmp])) {
     vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
-                 "invalid number literal '%.*s'", (int)(cur_tmp - lexer->cur),
+                 "invalid number literal '%.*s'", (int)(cur_tmp + 1 - lexer->cur),
                  lexer->cur_vm_line + lexer->cur);
     return;
   }
