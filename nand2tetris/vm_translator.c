@@ -19,7 +19,7 @@ typedef enum {
 } VmErrorKind;
 
 typedef struct {
-  const char *file;
+  char const *file;
   size_t line;
   size_t col;
 } SourceLoc;
@@ -32,7 +32,7 @@ typedef struct {
 
 [[gnu::format(printf, 4, 5)]]
 void vm_error_set(VmError *err, VmErrorKind kind, SourceLoc loc,
-                  const char *fmt, ...) {
+                  char const *fmt, ...) {
   if (err == nullptr)
     return;
   assert(err->kind == VM_ERR_UNSET);
@@ -44,7 +44,7 @@ void vm_error_set(VmError *err, VmErrorKind kind, SourceLoc loc,
   va_end(args);
 }
 
-int vm_error_print(const VmError *err, FILE *f) {
+int vm_error_print(VmError const *err, FILE *f) {
   if (err == nullptr || err->kind == VM_ERR_UNSET)
     return 0;
 
@@ -93,7 +93,7 @@ typedef enum {
   TK_CALL,
 } TokenKind;
 
-static const char *const keywords[] = {
+static char const *const keywords[] = {
     [TK_PUSH] = "push",
     [TK_POP] = "pop",
     [TK_ADD] = "add",
@@ -121,7 +121,7 @@ static const char *const keywords[] = {
     [TK_CALL] = "call",
 };
 
-static const size_t NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
+static size_t const NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
 
 typedef struct {
   TokenKind kind;
@@ -129,7 +129,7 @@ typedef struct {
   size_t len;
 } Token;
 
-static int keyword_to_token_kind(size_t n, const char keyword[n],
+static int keyword_to_token_kind(size_t n, char const keyword[n],
                                  TokenKind *out) {
   for (size_t i = 0; i < NUM_KEYWORDS; i++) {
     if (keywords[i] == nullptr)
@@ -160,8 +160,8 @@ typedef struct {
 typedef struct {
   // Index of the character current being processed.
   size_t cur;
-  const char *vm_line;
-  const size_t vm_line_len;
+  char const *vm_line;
+  size_t vm_line_len;
 } Lexer;
 
 static bool is_keyword_char(char c) {
@@ -241,7 +241,7 @@ static void lexer_read_symbol(Lexer *lexer, Token *out_token) {
  * and the elements will be allocated from the given arena allocator.
  */
 static void tokenize(Arena *arena, size_t vm_line_len,
-                     const char vm_line[vm_line_len], TokenList *out_tokens,
+                     char const vm_line[vm_line_len], TokenList *out_tokens,
                      VmError *out_err) {
   Lexer lexer = {
       .cur = 0,
@@ -292,8 +292,8 @@ static void tokenize(Arena *arena, size_t vm_line_len,
 
 typedef struct {
   size_t cur;
-  const char *line;
-  const TokenList *tokens;
+  char const *line;
+  TokenList const *tokens;
 } Parser;
 
 typedef enum {
@@ -338,28 +338,28 @@ typedef struct {
 } CommandPopArgs;
 
 typedef struct {
-  const char *symbol;
+  char const *symbol;
   size_t symbol_len;
 } CommandLblArgs;
 
 typedef struct {
-  const char *symbol;
+  char const *symbol;
   size_t symbol_len;
 } CommandGotoArgs;
 
 typedef struct {
-  const char *symbol;
+  char const *symbol;
   size_t symbol_len;
 } CommandIfgotoArgs;
 
 typedef struct {
-  const char *fn_name;
+  char const *fn_name;
   size_t fn_name_len;
   size_t n_vars;
 } CommandFuncArgs;
 
 typedef struct {
-  const char *fn_name;
+  char const *fn_name;
   size_t fn_name_len;
   size_t n_args;
 } CommandCallArgs;
@@ -398,32 +398,32 @@ Command command_not_new(void) { return (Command){.kind = CMD_NOT}; }
 Command command_eq_new(void) { return (Command){.kind = CMD_EQ}; }
 Command command_gt_new(void) { return (Command){.kind = CMD_GT}; }
 Command command_lt_new(void) { return (Command){.kind = CMD_LT}; }
-Command command_lbl_new(size_t symbol_len, const char symbol[symbol_len]) {
+Command command_lbl_new(size_t symbol_len, char const symbol[symbol_len]) {
   return (Command){
       .kind = CMD_LBL,
       .args = {.lbl = {symbol, symbol_len}},
   };
 }
-Command command_goto_new(size_t symbol_len, const char symbol[symbol_len]) {
+Command command_goto_new(size_t symbol_len, char const symbol[symbol_len]) {
   return (Command){
       .kind = CMD_GOTO,
       .args = {.gotoz = {symbol, symbol_len}},
   };
 }
-Command command_ifgoto_new(size_t symbol_len, const char symbol[symbol_len]) {
+Command command_ifgoto_new(size_t symbol_len, char const symbol[symbol_len]) {
   return (Command){
       .kind = CMD_IFGOTO,
       .args = {.ifgoto = {symbol, symbol_len}},
   };
 }
-Command command_func_new(size_t symbol_len, const char symbol[symbol_len],
+Command command_func_new(size_t symbol_len, char const symbol[symbol_len],
                          size_t n_vars) {
   return (Command){
       .kind = CMD_FUNC,
       .args = {.func = {symbol, symbol_len, n_vars}},
   };
 }
-Command command_call_new(size_t symbol_len, const char symbol[symbol_len],
+Command command_call_new(size_t symbol_len, char const symbol[symbol_len],
                          size_t n_args) {
   return (Command){
       .kind = CMD_CALL,
@@ -434,7 +434,7 @@ Command command_ret_new(void) { return (Command){.kind = CMD_RET}; }
 
 // Hack Assembly code which pushes the value stored inside the D register
 // into the stack.
-static const char *hack_asm_push = "@SP\nAM=M+1\nA=A-1\nM=D\n";
+static char const *hack_asm_push = "@SP\nAM=M+1\nA=A-1\nM=D\n";
 
 static void parser_read_segment(Parser *p, MemorySegment *out_ms,
                                 VmError *out_err) {
@@ -534,7 +534,7 @@ static void parser_read_eol(Parser *p, VmError *out_err) {
 }
 
 static void parser_read_symbol(Parser *p, size_t *out_n,
-                               const char **out_symbol, VmError *out_err) {
+                               char const **out_symbol, VmError *out_err) {
   if (p->cur >= p->tokens->count) {
     vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
                  "expected symbol, got end of line");
@@ -556,14 +556,14 @@ static void parser_read_symbol(Parser *p, size_t *out_n,
 
 #define TEMP_ADDR 5
 
-static const char *hack_asm_pop = "@SP\nAM=M-1\nD=M\n";
+static char const *hack_asm_pop = "@SP\nAM=M-1\nD=M\n";
 
 #define FN_FRAME_SIZE 5
 
 /**
  * Parse the list of tokens into a Command.
  */
-static void parse(const char *line, const TokenList *tokens, Command *out_cmd,
+static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
                   VmError *out_err) {
   if (tokens->count == 0) {
     return;
@@ -701,7 +701,7 @@ static void parse(const char *line, const TokenList *tokens, Command *out_cmd,
     p.cur++;
 
     size_t n = 0;
-    const char *symbol = nullptr;
+    char const *symbol = nullptr;
     parser_read_symbol(&p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
@@ -718,7 +718,7 @@ static void parse(const char *line, const TokenList *tokens, Command *out_cmd,
     p.cur++;
 
     size_t n = 0;
-    const char *symbol = nullptr;
+    char const *symbol = nullptr;
     parser_read_symbol(&p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
@@ -735,7 +735,7 @@ static void parse(const char *line, const TokenList *tokens, Command *out_cmd,
     p.cur++;
 
     size_t n = 0;
-    const char *symbol = nullptr;
+    char const *symbol = nullptr;
     parser_read_symbol(&p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
@@ -752,7 +752,7 @@ static void parse(const char *line, const TokenList *tokens, Command *out_cmd,
     p.cur++;
 
     size_t n = 0;
-    const char *symbol = nullptr;
+    char const *symbol = nullptr;
     parser_read_symbol(&p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
@@ -774,7 +774,7 @@ static void parse(const char *line, const TokenList *tokens, Command *out_cmd,
     p.cur++;
 
     size_t n = 0;
-    const char *symbol = nullptr;
+    char const *symbol = nullptr;
     parser_read_symbol(&p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
@@ -844,7 +844,7 @@ typedef struct {
   // Reset after parsing each line of VM code.
   Arena line_arena;
   // Prefix string for symbols within a file.
-  const char *_symbol_prefix;
+  char const *_symbol_prefix;
   // Name of the function for which we're currently processing commands.
   struct {
     char *data;
@@ -869,7 +869,7 @@ void translator_deinit(Translator *t) {
   arena_free(&t->line_arena);
 }
 
-static const char *translator_gen_label(Translator *t) {
+static char const *translator_gen_label(Translator *t) {
   return arena_sprintf(&t->line_arena, "%s$L%zu", t->_symbol_prefix,
                        t->label_idx++);
 }
@@ -911,7 +911,7 @@ static void translator_translate_push(Translator *t, CommandPushArgs args,
   case MS_POINTER: {
     assert((args.index == 0 || args.index == 1) &&
            "expected index to be '0' or '1'");
-    const char *src_addr = args.index == 0 ? "THIS" : "THAT";
+    char const *src_addr = args.index == 0 ? "THIS" : "THAT";
     *out = arena_sprintf(arena, "@%s\nD=M\n%s", src_addr, hack_asm_push);
     break;
   }
@@ -935,7 +935,7 @@ static void translator_translate_pop(Translator *t, CommandPopArgs args,
   case MS_ARGUMENT:
   case MS_THIS:
   case MS_THAT: {
-    const char *dest_addr;
+    char const *dest_addr;
     if (args.segment == MS_LOCAL)
       dest_addr = "LCL";
     else if (args.segment == MS_ARGUMENT)
@@ -958,7 +958,7 @@ static void translator_translate_pop(Translator *t, CommandPopArgs args,
     break;
   }
   case MS_POINTER: {
-    const char *dest_addr = args.index == 0 ? "THIS" : "THAT";
+    char const *dest_addr = args.index == 0 ? "THIS" : "THAT";
     *out = arena_sprintf(arena, "%s@%s\nM=D\n", hack_asm_pop, dest_addr);
     break;
   }
@@ -973,20 +973,19 @@ static void translator_translate_pop(Translator *t, CommandPopArgs args,
   }
 }
 
-static const char *translator_next_retaddr(Translator *t) {
-  return arena_sprintf(&t->line_arena, "%.*s$ret.%zu",
-                       (int)t->cur_fn_name.len, t->cur_fn_name.data,
-                       t->label_idx++);
+static char const *translator_next_retaddr(Translator *t) {
+  return arena_sprintf(&t->line_arena, "%.*s$ret.%zu", (int)t->cur_fn_name.len,
+                       t->cur_fn_name.data, t->label_idx++);
 }
 
-static const char *translator_get_label(Translator *t, size_t n,
-                                        const char label[n]) {
+static char const *translator_get_label(Translator *t, size_t n,
+                                        char const label[n]) {
   if (t->cur_fn_name.len == 0) {
     return arena_sprintf(&t->line_arena, "%.*s", (int)n, label);
   }
 
-  return arena_sprintf(&t->line_arena, "%s$%.*s", t->cur_fn_name.data,
-                       (int)n, label);
+  return arena_sprintf(&t->line_arena, "%s$%.*s", t->cur_fn_name.data, (int)n,
+                       label);
 }
 
 static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
@@ -1003,7 +1002,7 @@ static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
   case CMD_SUB:
   case CMD_AND:
   case CMD_OR: {
-    const char *set_data_reg_cmd;
+    char const *set_data_reg_cmd;
     if (cmd.kind == CMD_ADD)
       set_data_reg_cmd = "M=D+M";
     else if (cmd.kind == CMD_SUB)
@@ -1019,7 +1018,7 @@ static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
   }
   case CMD_NEG:
   case CMD_NOT: {
-    const char *set_data_reg_cmd;
+    char const *set_data_reg_cmd;
     if (cmd.kind == CMD_NEG)
       set_data_reg_cmd = "M=-M";
     else
@@ -1031,8 +1030,8 @@ static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
   case CMD_EQ:
   case CMD_GT:
   case CMD_LT: {
-    const char *keep_true_label = translator_gen_label(t);
-    const char *conditional_jmp;
+    char const *keep_true_label = translator_gen_label(t);
+    char const *conditional_jmp;
     if (cmd.kind == CMD_EQ)
       conditional_jmp = "JEQ";
     else if (cmd.kind == CMD_GT)
@@ -1083,7 +1082,7 @@ static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
   case CMD_CALL: {
     CommandCallArgs args = cmd.args.call;
 
-    const char *return_addr = translator_next_retaddr(t);
+    char const *return_addr = translator_next_retaddr(t);
 
     // Copy return address to R13, function instruction address to R14, ARG's
     // offset to R15, then jump to function call routine.
@@ -1112,15 +1111,14 @@ static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
     CommandFuncArgs args = cmd.args.func;
     if (t->cur_fn_name.cap < args.fn_name_len + 1) {
       t->cur_fn_name.cap = args.fn_name_len + 1;
-      t->cur_fn_name.data =
-          realloc(t->cur_fn_name.data, t->cur_fn_name.cap);
+      t->cur_fn_name.data = realloc(t->cur_fn_name.data, t->cur_fn_name.cap);
     }
     t->cur_fn_name.len = args.fn_name_len;
     t->cur_fn_name.data[args.fn_name_len] = '\0';
     memcpy(t->cur_fn_name.data, args.fn_name, args.fn_name_len);
 
-    const char *loop_label = translator_gen_label(t);
-    const char *loop_end_label = translator_gen_label(t);
+    char const *loop_label = translator_gen_label(t);
+    char const *loop_end_label = translator_gen_label(t);
     if (args.n_vars == 0) {
       *out =
           arena_sprintf(arena, "(%.*s)\n", (int)args.fn_name_len, args.fn_name);
@@ -1168,11 +1166,11 @@ static void translator_translate_cmd(Translator *t, Command cmd, char **out) {
 }
 
 static void write_bootstrap_asm(FILE *out, VmError *out_err) {
-  const char *setup_sp_asm = "@256\n"
+  char const *setup_sp_asm = "@256\n"
                              "D=A\n"
                              "@SP\n"
                              "M=D\n";
-  const char *return_routine_asm =
+  char const *return_routine_asm =
       "($RET)\n"
       "@ARG\n"
       "D=M\n"
@@ -1223,7 +1221,7 @@ static void write_bootstrap_asm(FILE *out, VmError *out_err) {
       "@R14\n" // jump to return address stored in R14
       "A=M\n"
       "0;JMP\n";
-  const char *call_routine_asm =
+  char const *call_routine_asm =
       "($CALL)\n"
       "@R13\n" // return address
       "D=M\n"
@@ -1268,7 +1266,7 @@ static void write_bootstrap_asm(FILE *out, VmError *out_err) {
       "@R14\n"
       "A=M\n"
       "0;JMP\n";
-  const char *call_sys_init_asm = "@$SYS_INIT_RET\n"
+  char const *call_sys_init_asm = "@$SYS_INIT_RET\n"
                                   "D=A\n"
                                   "@R13\n"
                                   "@Sys.init\n"
@@ -1309,7 +1307,7 @@ typedef struct {
   FILE *f;
   // A string to be used as prefixes for label & variables within
   // the translated ASM code.
-  const char *symbol_prefix;
+  char const *symbol_prefix;
 } VmSourceFile;
 
 /** Translate the given input files and write the result to `out`. */

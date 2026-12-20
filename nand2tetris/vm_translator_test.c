@@ -10,9 +10,9 @@
 
 void test_translate() {
   struct {
-    const char *name;
-    const char *vm_code;
-    const char *expected_hack;
+    char const *name;
+    char const *vm_code;
+    char const *expected_hack;
     VmErrorKind expected_err;
   } test_cases[] = {
       {
@@ -553,7 +553,8 @@ void test_translate() {
     VmError err = {0};
     Translator t = {0};
     translator_init(&t);
-    translator_translate(&t, sizeof(files) / sizeof(files[0]), files, true, out, &err);
+    translator_translate(&t, sizeof(files) / sizeof(files[0]), files, true, out,
+                         &err);
     translator_deinit(&t);
     fclose(in);
     fclose(out);
