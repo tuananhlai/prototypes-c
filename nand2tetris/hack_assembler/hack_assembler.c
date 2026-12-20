@@ -6,9 +6,9 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../dynamic_string.h"
+#include "../../dynamic_string.h"
 #define STB_DS_IMPLEMENTATION
-#include "../stb_ds.h"
+#include "../../stb_ds.h"
 
 typedef enum {
   A_INSTRUCTION,
@@ -17,7 +17,7 @@ typedef enum {
 } InstructionType;
 
 typedef struct {
-  FILE* f;
+  FILE *f;
   String cur_ins;
   String next_ins;
 
@@ -27,19 +27,19 @@ typedef struct {
   String jump;
 } Parser;
 
-int readline(FILE* fp, String* s);
+int readline(FILE *fp, String *s);
 
-Parser* parser_create(FILE* f);
-bool parser_has_more_lines(Parser* p);
-void parser_advance(Parser* p);
-InstructionType parser_instruction_type(Parser* p);
-const char* parser_symbol(Parser* p);
-const char* parser_dest(Parser* p);
-const char* parser_comp(Parser* p);
-const char* parser_jump(Parser* p);
-void parser_destroy(Parser* p);
+Parser *parser_create(FILE *f);
+bool parser_has_more_lines(Parser *p);
+void parser_advance(Parser *p);
+InstructionType parser_instruction_type(Parser *p);
+const char *parser_symbol(Parser *p);
+const char *parser_dest(Parser *p);
+const char *parser_comp(Parser *p);
+const char *parser_jump(Parser *p);
+void parser_destroy(Parser *p);
 
-bool is_digit_string(const char* s, size_t n) {
+bool is_digit_string(const char *s, size_t n) {
   for (size_t i = 0; i < n; i++) {
     if (!isdigit(s[i])) {
       return false;
@@ -60,7 +60,7 @@ bool is_symbol_char(char c) {
  * @brief Read a line from a file stream into a String.
  * @return EOF (-1) if we reached EOF and no data were read. 0 otherwise.
  */
-int readline(FILE* fp, String* s) {
+int readline(FILE *fp, String *s) {
   s_clear(s);
 
   int ch;
@@ -72,14 +72,15 @@ int readline(FILE* fp, String* s) {
     s_appendc(s, ch);
   }
 
-  if (s->len == 0 && ch == EOF) return EOF;
+  if (s->len == 0 && ch == EOF)
+    return EOF;
 
   return 0;
 }
 
-Parser* parser_create(FILE* f) {
+Parser *parser_create(FILE *f) {
   // TODO: seek to beginning of f.
-  Parser* p = malloc(sizeof(Parser));
+  Parser *p = malloc(sizeof(Parser));
   p->f = f;
   p->cur_ins = s_new();
   p->next_ins = s_new();
@@ -91,9 +92,9 @@ Parser* parser_create(FILE* f) {
   return p;
 }
 
-bool parser_has_more_lines(Parser* p) { return p->next_ins.len > 0; }
+bool parser_has_more_lines(Parser *p) { return p->next_ins.len > 0; }
 
-int parser_reset(Parser* p) {
+int parser_reset(Parser *p) {
   if (fseek(p->f, 0, SEEK_SET) != 0) {
     perror("error seeking to beginning of file");
     return -1;
@@ -111,7 +112,7 @@ int parser_reset(Parser* p) {
 }
 
 /** Read the next instruction from input and make it the current instruction. */
-void parser_advance(Parser* p) {
+void parser_advance(Parser *p) {
   s_copy(&p->cur_ins, &p->next_ins);
 
   bool is_empty;
@@ -125,22 +126,23 @@ void parser_advance(Parser* p) {
     is_empty = p->next_ins.len == 0;
     is_comment = p->next_ins.len >= 2 && p->next_ins.data[0] == '/' &&
                  p->next_ins.data[1] == '/';
-    if (!is_empty && !is_comment) break;
+    if (!is_empty && !is_comment)
+      break;
   }
 }
 
-InstructionType parser_instruction_type(Parser* p) {
+InstructionType parser_instruction_type(Parser *p) {
   switch (p->cur_ins.data[0]) {
-    case '@':
-      return A_INSTRUCTION;
-    case '(':
-      return L_INSTRUCTION;
-    default:
-      return C_INSTRUCTION;
+  case '@':
+    return A_INSTRUCTION;
+  case '(':
+    return L_INSTRUCTION;
+  default:
+    return C_INSTRUCTION;
   }
 }
 
-const char* parser_symbol(Parser* p) {
+const char *parser_symbol(Parser *p) {
   if (parser_instruction_type(p) == A_INSTRUCTION) {
     s_clear(&p->symbol);
 
@@ -169,7 +171,7 @@ const char* parser_symbol(Parser* p) {
   return NULL;
 }
 
-const char* parser_dest(Parser* p) {
+const char *parser_dest(Parser *p) {
   if (parser_instruction_type(p) != C_INSTRUCTION) {
     return NULL;
   }
@@ -190,7 +192,7 @@ const char* parser_dest(Parser* p) {
   return p->dest.data;
 }
 
-const char* parser_comp(Parser* p) {
+const char *parser_comp(Parser *p) {
   if (parser_instruction_type(p) != C_INSTRUCTION) {
     return NULL;
   }
@@ -210,7 +212,7 @@ const char* parser_comp(Parser* p) {
   return p->comp.data;
 }
 
-const char* parser_jump(Parser* p) {
+const char *parser_jump(Parser *p) {
   if (parser_instruction_type(p) != C_INSTRUCTION) {
     return NULL;
   }
@@ -226,7 +228,7 @@ const char* parser_jump(Parser* p) {
   return p->jump.data;
 }
 
-void parser_destroy(Parser* p) {
+void parser_destroy(Parser *p) {
   s_destroy(&p->cur_ins);
   s_destroy(&p->next_ins);
   s_destroy(&p->symbol);
@@ -237,19 +239,19 @@ void parser_destroy(Parser* p) {
 }
 
 typedef struct {
-  char* key;
-  char* value;
+  char *key;
+  char *value;
 } StrMap;
 
 typedef struct {
-  StrMap* dest_mp;
-  StrMap* comp_mp;
-  StrMap* jump_mp;
+  StrMap *dest_mp;
+  StrMap *comp_mp;
+  StrMap *jump_mp;
 } Code;
 
 // TODO: using a map for translation might be too rigid.
-StrMap* dest_map_create() {
-  StrMap* dest_mp = NULL;
+StrMap *dest_map_create() {
+  StrMap *dest_mp = NULL;
   shput(dest_mp, "", "000");
   shput(dest_mp, "M", "001");
   shput(dest_mp, "D", "010");
@@ -261,8 +263,8 @@ StrMap* dest_map_create() {
   return dest_mp;
 }
 
-StrMap* comp_map_create() {
-  StrMap* comp_mp = NULL;
+StrMap *comp_map_create() {
+  StrMap *comp_mp = NULL;
 
   // a == 0
   shput(comp_mp, "0", "0101010");
@@ -299,8 +301,8 @@ StrMap* comp_map_create() {
   return comp_mp;
 }
 
-StrMap* jump_map_create() {
-  StrMap* jump_mp = NULL;
+StrMap *jump_map_create() {
+  StrMap *jump_mp = NULL;
   shput(jump_mp, "", "000");
   shput(jump_mp, "JGT", "001");
   shput(jump_mp, "JEQ", "010");
@@ -321,35 +323,35 @@ Code code_create() {
   return c;
 }
 
-char* code_dest(Code c, const char* mnemonic) {
+char *code_dest(Code c, const char *mnemonic) {
   return shget(c.dest_mp, mnemonic);
 }
 
-char* code_comp(Code c, const char* mnemonic) {
+char *code_comp(Code c, const char *mnemonic) {
   return shget(c.comp_mp, mnemonic);
 }
 
-char* code_jump(Code c, const char* mnemonic) {
+char *code_jump(Code c, const char *mnemonic) {
   return shget(c.jump_mp, mnemonic);
 }
 
-void code_destroy(Code* c) {
+void code_destroy(Code *c) {
   shfree(c->dest_mp);
   shfree(c->comp_mp);
   shfree(c->jump_mp);
 }
 
 typedef struct {
-  char* key;
+  char *key;
   int32_t value;
 } Entry;
 
 typedef struct {
-  Entry* mp;
+  Entry *mp;
 } SymbolTable;
 
 SymbolTable st_create() {
-  Entry* mp = NULL;
+  Entry *mp = NULL;
   sh_new_strdup(mp);
   shput(mp, "R0", 0);
   shput(mp, "R1", 1);
@@ -378,11 +380,11 @@ SymbolTable st_create() {
   return (SymbolTable){.mp = mp};
 }
 
-void st_add_entry(SymbolTable* st, const char* symbol, int32_t address) {
+void st_add_entry(SymbolTable *st, const char *symbol, int32_t address) {
   shput(st->mp, symbol, address);
 }
 
-bool st_contains(SymbolTable* st, const char* symbol) {
+bool st_contains(SymbolTable *st, const char *symbol) {
   int index = shgeti(st->mp, symbol);
   if (index == -1) {
     return false;
@@ -390,14 +392,14 @@ bool st_contains(SymbolTable* st, const char* symbol) {
   return true;
 }
 
-int32_t st_get_address(SymbolTable* st, const char* symbol) {
+int32_t st_get_address(SymbolTable *st, const char *symbol) {
   if (!st_contains(st, symbol)) {
     return -1;
   }
   return shget(st->mp, symbol);
 }
 
-void st_destroy(SymbolTable* st) { shfree(st->mp); }
+void st_destroy(SymbolTable *st) { shfree(st->mp); }
 
 typedef struct {
   SymbolTable st;
@@ -409,7 +411,7 @@ Assembler assembler_create() {
   return (Assembler){.st = st, .next_var_addr = 16};
 }
 
-static int32_t assembler_resolve_symbol(Assembler* as, const char* symbol) {
+static int32_t assembler_resolve_symbol(Assembler *as, const char *symbol) {
   if (is_digit_string(symbol, strlen(symbol))) {
     // TODO: int automatically casted as int32_t
     return atoi(symbol);
@@ -421,10 +423,10 @@ static int32_t assembler_resolve_symbol(Assembler* as, const char* symbol) {
   return st_get_address(&as->st, symbol);
 }
 
-int assembler_run(Assembler* as, FILE* out_f, FILE* in_f) {
+int assembler_run(Assembler *as, FILE *out_f, FILE *in_f) {
   int retval = -1;
 
-  Parser* parser = parser_create(in_f);
+  Parser *parser = parser_create(in_f);
   size_t line_num = 0;
   InstructionType itype;
   while (parser_has_more_lines(parser)) {
@@ -435,7 +437,7 @@ int assembler_run(Assembler* as, FILE* out_f, FILE* in_f) {
       continue;
     }
 
-    const char* symbol = parser_symbol(parser);
+    const char *symbol = parser_symbol(parser);
     st_add_entry(&as->st, symbol, line_num);
   }
 
@@ -455,7 +457,7 @@ int assembler_run(Assembler* as, FILE* out_f, FILE* in_f) {
     }
 
     if (itype == A_INSTRUCTION) {
-      const char* symbol = parser_symbol(parser);
+      const char *symbol = parser_symbol(parser);
       int32_t memory_addr = assembler_resolve_symbol(as, symbol);
       if (memory_addr == -1) {
         goto cleanup;
@@ -487,34 +489,4 @@ cleanup:
   return retval;
 }
 
-void assembler_destroy(Assembler* as) { st_destroy(&as->st); }
-
-int main(int argc, char* argv[]) {
-  if (argc != 2) {
-    fprintf(stderr, "expect 1 argument, got %d\n", argc - 1);
-    return EXIT_FAILURE;
-  }
-
-  char* asm_file_path = argv[1];
-  String hack_file_path = s_init(argv[1], strlen(argv[1]));
-  s_trim_suffix(&hack_file_path, ".asm");
-  s_append(&hack_file_path, ".hack");
-
-  int retval = EXIT_FAILURE;
-  FILE* f = fopen(asm_file_path, "r");
-  FILE* out_f = fopen(hack_file_path.data, "w");
-
-  Assembler as = assembler_create();
-  int result = assembler_run(&as, out_f, f);
-  if (result == -1) {
-    goto cleanup;
-  }
-
-  retval = EXIT_SUCCESS;
-cleanup:
-  assembler_destroy(&as);
-  fclose(out_f);
-  fclose(f);
-  s_destroy(&hack_file_path);
-  return retval;
-}
+void assembler_destroy(Assembler *as) { st_destroy(&as->st); }

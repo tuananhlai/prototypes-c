@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../acutest.h"
+#include "../../acutest.h"
 
 #define UNIT_TEST
 #include "vm_translator.c"
