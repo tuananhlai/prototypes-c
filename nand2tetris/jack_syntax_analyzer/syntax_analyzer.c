@@ -87,6 +87,7 @@ typedef struct {
 
 static int lexer_read_keyword(Lexer *l, Token *out) {
   assert(l->cur < l->src_len);
+  assert(is_keyword_char(l->src[l->cur]));
 
   size_t tok_offset_end = l->cur;
   while (l->cur < l->src_len && is_keyword_char(l->src[tok_offset_end])) {
@@ -141,7 +142,7 @@ void lexer_lex(Lexer *l, Arena *arena, TokenList *out, Error *out_err) {
       continue;
     }
 
-    if (lexer_read_keyword(l, &tok) == 0) {
+    if (is_keyword_char(cur_char) && lexer_read_keyword(l, &tok) == 0) {
       arena_da_append(arena, out, tok);
       continue;
     }
