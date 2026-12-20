@@ -19,7 +19,8 @@ typedef enum {
 } VmErrorKind;
 
 typedef struct {
-  char const *file;
+  // ID of the source file.
+  size_t file_id;
   size_t line;
   size_t col;
 } SourceLoc;
@@ -42,25 +43,6 @@ void vm_error_set(VmError *err, VmErrorKind kind, SourceLoc loc,
   va_start(args, fmt);
   vsnprintf(err->message, sizeof(err->message), fmt, args);
   va_end(args);
-}
-
-int vm_error_print(VmError const *err, FILE *f) {
-  if (err == nullptr || err->kind == VM_ERR_UNSET)
-    return 0;
-
-  if (err->kind == VM_ERR_IO) {
-    if (fprintf(f, "%s\n", err->message) < 0) {
-      return -1;
-    }
-    return 0;
-  }
-
-  if (fprintf(f, "%s:%zu:%zu: %s\n", err->loc.file, err->loc.line, err->loc.col,
-              err->message) < 0) {
-    return -1;
-  }
-
-  return 0;
 }
 
 typedef enum {
@@ -134,7 +116,7 @@ static int keyword_to_token_kind(size_t n, char const keyword[n],
   for (size_t i = 0; i < NUM_KEYWORDS; i++) {
     if (keywords[i] == nullptr)
       continue;
-    if (strncmp(keywords[i], keyword, n) == 0) {
+    if (n == strlen(keywords[i]) && strncmp(keywords[i], keyword, n) == 0) {
       *out = (TokenKind)i;
       return 0;
     }
@@ -162,6 +144,10 @@ typedef struct {
   size_t cur;
   char const *vm_line;
   size_t vm_line_len;
+  // Source file ID (for error reporting).
+  size_t file_id;
+  // Line number, start at 1. (for error reporting).
+  size_t line_num;
 } Lexer;
 
 static bool is_keyword_char(char c) {
@@ -210,7 +196,8 @@ static void lexer_read_number(Lexer *lexer, Token *out_token,
   }
   // without this if-clause, `123a` would be parsed as two tokens.
   if (cur_tmp < lexer->vm_line_len && is_symbol_char(lexer->vm_line[cur_tmp])) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){lexer->file_id, lexer->line_num, lexer->cur + 1},
                  "invalid number literal '%.*s'",
                  (int)(cur_tmp + 1 - lexer->cur), lexer->vm_line + lexer->cur);
     return;
@@ -240,32 +227,25 @@ static void lexer_read_symbol(Lexer *lexer, Token *out_token) {
  * Convert the given VM code into a list of tokens. Memories for both the list
  * and the elements will be allocated from the given arena allocator.
  */
-static void tokenize(Arena *arena, size_t vm_line_len,
-                     char const vm_line[vm_line_len], TokenList *out_tokens,
-                     VmError *out_err) {
-  Lexer lexer = {
-      .cur = 0,
-      .vm_line = vm_line,
-      .vm_line_len = vm_line_len,
-  };
-
+static void lexer_tokenize(Lexer *lexer, Arena *arena, TokenList *out_tokens,
+                           VmError *out_err) {
   Token token = {0};
   char cur_char;
-  while (lexer.cur < lexer.vm_line_len) {
-    cur_char = lexer.vm_line[lexer.cur];
+  while (lexer->cur < lexer->vm_line_len) {
+    cur_char = lexer->vm_line[lexer->cur];
 
     if (isspace(cur_char)) {
-      lexer.cur++;
+      lexer->cur++;
       continue;
     }
 
-    if (lexer.cur + 1 < lexer.vm_line_len && cur_char == '/' &&
-        lexer.vm_line[lexer.cur + 1] == '/') {
+    if (lexer->cur + 1 < lexer->vm_line_len && cur_char == '/' &&
+        lexer->vm_line[lexer->cur + 1] == '/') {
       break;
     }
 
     if (isdigit(cur_char)) {
-      lexer_read_number(&lexer, &token, out_err);
+      lexer_read_number(lexer, &token, out_err);
       if (out_err->kind != VM_ERR_UNSET) {
         return;
       }
@@ -273,19 +253,20 @@ static void tokenize(Arena *arena, size_t vm_line_len,
       continue;
     }
 
-    if (is_keyword_char(cur_char) && lexer_read_keyword(&lexer, &token) == 0) {
+    if (is_keyword_char(cur_char) && lexer_read_keyword(lexer, &token) == 0) {
       arena_da_append(arena, out_tokens, token);
       continue;
     }
 
     if (is_symbol_char(cur_char)) {
-      lexer_read_symbol(&lexer, &token);
+      lexer_read_symbol(lexer, &token);
       arena_da_append(arena, out_tokens, token);
       continue;
     }
 
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0}, "invalid token '%c'",
-                 cur_char);
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){lexer->file_id, lexer->line_num, lexer->cur + 1},
+                 "invalid token '%c'", cur_char);
     return;
   }
 }
@@ -293,7 +274,12 @@ static void tokenize(Arena *arena, size_t vm_line_len,
 typedef struct {
   size_t cur;
   char const *line;
+  size_t line_len;
   TokenList const *tokens;
+  // Source file ID (for error reporting).
+  size_t file_id;
+  // Line number, start at 1. (for error reporting).
+  size_t line_num;
 } Parser;
 
 typedef enum {
@@ -439,7 +425,8 @@ static char const *hack_asm_push = "@SP\nAM=M+1\nA=A-1\nM=D\n";
 static void parser_read_segment(Parser *p, MemorySegment *out_ms,
                                 VmError *out_err) {
   if (p->cur >= p->tokens->count) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, p->line_len + 1},
                  "expected memory segment, got end of line");
     return;
   }
@@ -479,7 +466,8 @@ static void parser_read_segment(Parser *p, MemorySegment *out_ms,
     break;
   }
   default: {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, cur_tok.offset + 1},
                  "expected memory segment, got '%.*s'", (int)cur_tok.len,
                  p->line + cur_tok.offset);
     return;
@@ -493,13 +481,15 @@ static void parser_read_segment(Parser *p, MemorySegment *out_ms,
 
 static void parser_read_number(Parser *p, size_t *out_num, VmError *out_err) {
   if (p->cur >= p->tokens->count) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, p->line_len + 1},
                  "expected number, got end of line");
     return;
   }
   Token token = p->tokens->items[p->cur];
   if (token.kind != TK_NUMBER) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, token.offset + 1},
                  "expected number, got '%.*s'", (int)token.len,
                  p->line + token.offset);
     return;
@@ -512,7 +502,8 @@ static void parser_read_number(Parser *p, size_t *out_num, VmError *out_err) {
   int num = atoi(num_str);
   assert(num >= 0);
   if (num > VM_NUMBER_MAX) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, token.offset + 1},
                  "number literal '%.*s' exceeds maximum value", (int)token.len,
                  p->line + token.offset);
     return;
@@ -528,7 +519,8 @@ static void parser_read_eol(Parser *p, VmError *out_err) {
   }
 
   Token cur_tok = p->tokens->items[p->cur];
-  vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+  vm_error_set(out_err, VM_ERR_GENERIC,
+               (SourceLoc){p->file_id, p->line_num, cur_tok.offset + 1},
                "expected end of line, got '%.*s'", (int)cur_tok.len,
                p->line + cur_tok.offset);
 }
@@ -536,20 +528,21 @@ static void parser_read_eol(Parser *p, VmError *out_err) {
 static void parser_read_symbol(Parser *p, size_t *out_n,
                                char const **out_symbol, VmError *out_err) {
   if (p->cur >= p->tokens->count) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, p->line_len + 1},
                  "expected symbol, got end of line");
     return;
   }
   Token cur_tok = p->tokens->items[p->cur];
   if (cur_tok.kind != TK_SYMBOL) {
-    vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+    vm_error_set(out_err, VM_ERR_GENERIC,
+                 (SourceLoc){p->file_id, p->line_num, cur_tok.offset + 1},
                  "expected symbol, got '%.*s'", (int)cur_tok.len,
                  p->line + cur_tok.offset);
     return;
   }
 
-  Token cur = p->tokens->items[p->cur];
-  *out_n = cur.len;
+  *out_n = cur_tok.len;
   *out_symbol = p->line + cur_tok.offset;
   p->cur++;
 }
@@ -563,40 +556,35 @@ static char const *hack_asm_pop = "@SP\nAM=M-1\nD=M\n";
 /**
  * Parse the list of tokens into a Command.
  */
-static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
-                  VmError *out_err) {
-  if (tokens->count == 0) {
+static void parser_parse(Parser *p, Command *out_cmd, VmError *out_err) {
+  if (p->tokens->count == 0) {
     return;
   }
 
-  Parser p = {
-      .cur = 0,
-      .tokens = tokens,
-      .line = line,
-  };
-
-  Token cur_tok = p.tokens->items[p.cur];
+  Token cur_tok = p->tokens->items[p->cur];
   TokenKind cur_token_kind = cur_tok.kind;
   if (cur_token_kind == TK_PUSH) {
-    p.cur++;
+    p->cur++;
     MemorySegment segment = {0};
-    parser_read_segment(&p, &segment, out_err);
+    parser_read_segment(p, &segment, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
     size_t index = 0;
-    parser_read_number(&p, &index, out_err);
+    parser_read_number(p, &index, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
     if (segment == MS_POINTER && index != 0 && index != 1) {
+      Token index_tok = p->tokens->items[p->cur - 1];
       vm_error_set(
-          out_err, VM_ERR_GENERIC, (SourceLoc){0},
+          out_err, VM_ERR_GENERIC,
+          (SourceLoc){p->file_id, p->line_num, index_tok.offset + 1},
           "invalid index for pointer segment: expect 0 or 1, got '%zu'", index);
       return;
     }
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -605,32 +593,36 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_POP) {
-    p.cur++;
+    p->cur++;
 
     MemorySegment segment = {0};
-    parser_read_segment(&p, &segment, out_err);
+    parser_read_segment(p, &segment, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
     if (segment == MS_CONSTANT) {
-      vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+      Token seg_tok = p->tokens->items[p->cur - 1];
+      vm_error_set(out_err, VM_ERR_GENERIC,
+                   (SourceLoc){p->file_id, p->line_num, seg_tok.offset + 1},
                    "cannot pop into constant segment");
       return;
     }
 
     size_t index = 0;
-    parser_read_number(&p, &index, out_err);
+    parser_read_number(p, &index, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
     if (segment == MS_POINTER && index != 0 && index != 1) {
+      Token index_tok = p->tokens->items[p->cur - 1];
       vm_error_set(
-          out_err, VM_ERR_GENERIC, (SourceLoc){0},
+          out_err, VM_ERR_GENERIC,
+          (SourceLoc){p->file_id, p->line_num, index_tok.offset + 1},
           "invalid index for pointer segment: expect 0 or 1, got '%zu'", index);
       return;
     }
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -640,9 +632,9 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
 
   if (cur_token_kind == TK_ADD || cur_token_kind == TK_SUB ||
       cur_token_kind == TK_AND || cur_token_kind == TK_OR) {
-    p.cur++;
+    p->cur++;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -661,9 +653,9 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_NEG || cur_token_kind == TK_NOT) {
-    p.cur++;
+    p->cur++;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -679,9 +671,9 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
 
   if (cur_token_kind == TK_EQ || cur_token_kind == TK_GT ||
       cur_token_kind == TK_LT) {
-    p.cur++;
+    p->cur++;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -698,15 +690,15 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_LABEL) {
-    p.cur++;
+    p->cur++;
 
     size_t n = 0;
     char const *symbol = nullptr;
-    parser_read_symbol(&p, &n, &symbol, out_err);
+    parser_read_symbol(p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -715,15 +707,15 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_GOTO) {
-    p.cur++;
+    p->cur++;
 
     size_t n = 0;
     char const *symbol = nullptr;
-    parser_read_symbol(&p, &n, &symbol, out_err);
+    parser_read_symbol(p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -732,15 +724,15 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_IFGOTO) {
-    p.cur++;
+    p->cur++;
 
     size_t n = 0;
     char const *symbol = nullptr;
-    parser_read_symbol(&p, &n, &symbol, out_err);
+    parser_read_symbol(p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -749,20 +741,20 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_CALL) {
-    p.cur++;
+    p->cur++;
 
     size_t n = 0;
     char const *symbol = nullptr;
-    parser_read_symbol(&p, &n, &symbol, out_err);
+    parser_read_symbol(p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
     size_t n_args = 0;
-    parser_read_number(&p, &n_args, out_err);
+    parser_read_number(p, &n_args, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -771,20 +763,20 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_FUNCTION) {
-    p.cur++;
+    p->cur++;
 
     size_t n = 0;
     char const *symbol = nullptr;
-    parser_read_symbol(&p, &n, &symbol, out_err);
+    parser_read_symbol(p, &n, &symbol, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
     size_t n_args = 0;
-    parser_read_number(&p, &n_args, out_err);
+    parser_read_number(p, &n_args, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -793,9 +785,9 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
   }
 
   if (cur_token_kind == TK_RETURN) {
-    p.cur++;
+    p->cur++;
 
-    parser_read_eol(&p, out_err);
+    parser_read_eol(p, out_err);
     if (out_err->kind != VM_ERR_UNSET)
       return;
 
@@ -803,14 +795,15 @@ static void parse(char const *line, TokenList const *tokens, Command *out_cmd,
     return;
   }
 
-  vm_error_set(out_err, VM_ERR_GENERIC, (SourceLoc){0},
+  vm_error_set(out_err, VM_ERR_GENERIC,
+               (SourceLoc){p->file_id, p->line_num, cur_tok.offset + 1},
                "invalid command '%.*s'", (int)cur_tok.len,
-               p.line + cur_tok.offset);
+               p->line + cur_tok.offset);
 }
 
 /**
- * @brief Read a line from a file stream into `out`. Memories will be allocated
- * from the given arena allocator.
+ * @brief Read a line from a file stream into `out`. Newline character IS NOT
+ * INCLUDED. Memories will be allocated from the given arena allocator.
  * @return EOF (-1) if we reached EOF and no data were read. 0 otherwise.
  */
 static int readline(FILE *fp, Arena *arena, char **out, size_t *out_len) {
@@ -1325,18 +1318,25 @@ void translator_translate(Translator *t, size_t in_files_len,
   for (size_t i = 0; i < in_files_len; i++) {
     t->_symbol_prefix = in_files[i].symbol_prefix;
 
+    size_t line_num = 0;
     while (true) {
       arena_reset(&t->line_arena);
       char *line = nullptr;
       size_t line_len = 0;
-      int res = readline(in_files[i].f, &t->line_arena, &line, &line_len);
-      if (res == EOF)
+      if (readline(in_files[i].f, &t->line_arena, &line, &line_len) == EOF) {
         break;
-      if (line_len == 0)
-        continue;
+      }
+      line_num++;
 
       TokenList tokens = {0};
-      tokenize(&t->line_arena, line_len, line, &tokens, out_err);
+      Lexer lexer = {
+          .cur = 0,
+          .vm_line = line,
+          .vm_line_len = line_len,
+          .file_id = i,
+          .line_num = line_num,
+      };
+      lexer_tokenize(&lexer, &t->line_arena, &tokens, out_err);
       if (out_err->kind != VM_ERR_UNSET) {
         return;
       }
@@ -1345,7 +1345,15 @@ void translator_translate(Translator *t, size_t in_files_len,
         continue;
 
       Command cmd = {0};
-      parse(line, &tokens, &cmd, out_err);
+      Parser parser = {
+          .cur = 0,
+          .line = line,
+          .line_len = line_len,
+          .tokens = &tokens,
+          .file_id = i,
+          .line_num = line_num,
+      };
+      parser_parse(&parser, &cmd, out_err);
       if (out_err->kind != VM_ERR_UNSET) {
         return;
       }

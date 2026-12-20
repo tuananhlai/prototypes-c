@@ -198,7 +198,11 @@ int main(int argc, char *argv[argc]) {
   translator_translate(&code_translator, in_files_len, in_files, false,
                        out_file, &err);
   if (err.kind != VM_ERR_UNSET) {
-    vm_error_print(&err, stderr);
+    if (err.kind == VM_ERR_IO) {
+      fprintf(stderr, "%s\n", err.message);
+    } else {
+      fprintf(stderr, "%s:%zu:%zu: %s\n", "TODO", err.loc.line, err.loc.col, err.message);
+    }
     goto cleanup;
   }
   retval = EXIT_SUCCESS;

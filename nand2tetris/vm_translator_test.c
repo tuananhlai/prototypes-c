@@ -503,6 +503,17 @@ void test_translate() {
           .expected_err = VM_ERR_UNSET,
       },
       {
+          .name =
+              "should accept a symbol that is a prefix's of certain keyword",
+          .vm_code = "label pus",
+          .expected_hack = "(pus)\n",
+      },
+      {
+          .name = "should accept a symbol whose prefix is a keyword",
+          .vm_code = "label pusha",
+          .expected_hack = "(pusha)\n",
+      },
+      {
           .name = "should return error on invalid character",
           .vm_code = "&",
           .expected_err = VM_ERR_GENERIC,
