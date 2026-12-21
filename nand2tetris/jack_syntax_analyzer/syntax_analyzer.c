@@ -147,6 +147,44 @@ static int lexer_read_symbol(Lexer *l, Token *out) {
   return 0;
 }
 
+static void lexer_read_int(Lexer *l, Token *out, Error *out_err) {
+  assert(l->cur < l->src_len);
+  assert(isdigit(l->src[l->cur]));
+
+  size_t tok_offset_end = l->cur;
+  while (tok_offset_end < l->src_len && isdigit(l->src[tok_offset_end])) {
+    tok_offset_end++;
+  }
+  if (tok_offset_end < l->src_len &&
+      is_identifier_char(l->src[tok_offset_end])) {
+    error_set(out_err, ERR_LEX, (SourceLoc){0}, "invalid number literal: '%.*s'",
+              (int)(tok_offset_end - l->cur), l->src + l->cur);
+    return;
+  }
+  *out = (Token){
+      .kind = TK_INT_CONST,
+      .offset = l->cur,
+      .len = tok_offset_end - l->cur,
+  };
+  l->cur = tok_offset_end;
+}
+
+static void lexer_read_ident(Lexer *l, Token *out) {
+  assert(l->cur < l->src_len);
+  assert(is_identifier_char(l->src[l->cur]));
+
+  size_t tok_offset_end = l->cur;
+  while (tok_offset_end < l->src_len && is_identifier_char(l->src[tok_offset_end])) {
+    tok_offset_end++;
+  }
+  *out = (Token){
+      .kind = TK_IDENT,
+      .offset = l->cur,
+      .len = tok_offset_end - l->cur,
+  };
+  l->cur = tok_offset_end;
+}
+
 void lexer_advance(Lexer *l, Token *out, Error *out_err) {
   while (l->cur < l->src_len && isspace(l->src[l->cur])) {
     l->cur++;
@@ -163,6 +201,16 @@ void lexer_advance(Lexer *l, Token *out, Error *out_err) {
   }
 
   if (is_keyword_char(cur_char) && lexer_read_keyword(l, out) == 0) {
+    return;
+  }
+
+  if (isdigit(cur_char)) {
+    lexer_read_int(l, out, out_err);
+    return;
+  }
+
+  if (is_identifier_char(cur_char)) {
+    lexer_read_ident(l, out);
     return;
   }
 

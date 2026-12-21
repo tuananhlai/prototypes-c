@@ -1,10 +1,6 @@
 #include "../../utest.h"
 #include "syntax_analyzer.c"
 
-bool token_equal(Token const *a, Token const *b) {
-  return a->kind == b->kind && a->len == b->len && a->offset == b->offset;
-}
-
 UTEST(lexer, advance_happy) {
   Arena scratch = {0};
 
@@ -65,7 +61,8 @@ UTEST(lexer, advance_happy) {
                   {TK_DOT, 9, 1},
                   {TK_IDENT, 10, 11},
                   {TK_LPAREN, 21, 1},
-                  {TK_STR_CONST, 23, 5}, // or {TK_STR_CONST, 22, 7} if including quotes
+                  {TK_STR_CONST, 23,
+                   5}, // or {TK_STR_CONST, 22, 7} if including quotes
                   {TK_RPAREN, 29, 1},
                   {TK_SEMICOLON, 30, 1},
               },
@@ -114,13 +111,15 @@ UTEST(lexer, advance_happy) {
       lexer_advance(&lexer, &tok, &err);
       if (err.kind == ERR_EOF)
         break;
-      ASSERT_EQ(err.kind, ERR_UNSET);
+      ASSERT_EQ_MSG(err.kind, ERR_UNSET, err.message);
       arena_da_append(&scratch, &actual, tok);
     }
     ASSERT_EQ(test_cases[i].expected_tokens_len, actual.count);
+    Token const *expected_tokens = test_cases[i].expected_tokens;
     for (size_t j = 0; j < actual.count; j++) {
-      ASSERT_TRUE(
-          token_equal(&test_cases[i].expected_tokens[j], &actual.items[j]));
+      ASSERT_EQ(expected_tokens[j].kind, actual.items[j].kind);
+      ASSERT_EQ(expected_tokens[j].offset, actual.items[j].offset);
+      ASSERT_EQ(expected_tokens[j].len, actual.items[j].len);
     }
 
     arena_reset(&scratch);
