@@ -14,8 +14,28 @@ typedef struct {
 
 typedef enum {
   TK_CLASS = 0,
+  TK_FIELD,
+  TK_INT,
+  TK_LET,
+  TK_DO,
+  TK_IF,
+  TK_RETURN,
+  TK_TRUE,
   TK_LCURLY,
   TK_RCURLY,
+  TK_LPAREN,
+  TK_RPAREN,
+  TK_LBRACKET,
+  TK_RBRACKET,
+  TK_DOT,
+  TK_COMMA,
+  TK_SEMICOLON,
+  TK_PLUS,
+  TK_LT,
+  TK_EQ,
+  TK_INT_CONST,
+  TK_STR_CONST,
+  TK_IDENT,
 } TokenKind;
 
 static char const *const keywords[] = {
@@ -23,9 +43,9 @@ static char const *const keywords[] = {
     [TK_LCURLY] = "{",
     [TK_RCURLY] = "}",
 };
-static const size_t NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
+static size_t const NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
 
-static int keyword_to_token_kind(size_t n, const char keyword[n],
+static int keyword_to_token_kind(size_t n, char const keyword[n],
                                  TokenKind *out) {
   for (size_t i = 0; i < NUM_KEYWORDS; i++) {
     if (keywords[i] == nullptr)
@@ -51,6 +71,7 @@ typedef struct {
 typedef enum {
   ERR_UNSET = 0,
   ERR_LEX,
+  ERR_EOF,
 } ErrorKind;
 
 typedef struct {
@@ -61,7 +82,7 @@ typedef struct {
 
 [[gnu::format(printf, 4, 5)]]
 static void error_set(Error *err, ErrorKind kind, SourceLoc loc,
-                      const char *fmt, ...) {
+                      char const *fmt, ...) {
   if (err == nullptr)
     return;
   assert(err->kind == ERR_UNSET);
@@ -126,29 +147,25 @@ static int lexer_read_symbol(Lexer *l, Token *out) {
   return 0;
 }
 
-void lexer_lex(Lexer *l, Arena *arena, TokenList *out, Error *out_err) {
-  char cur_char;
-  while (l->cur < l->src_len) {
-    cur_char = l->src[l->cur];
-
-    if (isspace(cur_char)) {
-      l->cur++;
-      continue;
-    }
-
-    Token tok;
-    if (lexer_read_symbol(l, &tok) == 0) {
-      arena_da_append(arena, out, tok);
-      continue;
-    }
-
-    if (is_keyword_char(cur_char) && lexer_read_keyword(l, &tok) == 0) {
-      arena_da_append(arena, out, tok);
-      continue;
-    }
-
-    error_set(out_err, ERR_LEX, (SourceLoc){0}, "invalid character: '%c'",
-              cur_char);
+void lexer_advance(Lexer *l, Token *out, Error *out_err) {
+  while (l->cur < l->src_len && isspace(l->src[l->cur])) {
+    l->cur++;
+  }
+  if (l->cur >= l->src_len) {
+    error_set(out_err, ERR_EOF, (SourceLoc){0}, "eof");
     return;
   }
+
+  char cur_char = l->src[l->cur];
+
+  if (lexer_read_symbol(l, out) == 0) {
+    return;
+  }
+
+  if (is_keyword_char(cur_char) && lexer_read_keyword(l, out) == 0) {
+    return;
+  }
+
+  error_set(out_err, ERR_LEX, (SourceLoc){0}, "invalid character: '%c'",
+            cur_char);
 }

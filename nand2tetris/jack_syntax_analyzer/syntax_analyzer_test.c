@@ -1,31 +1,132 @@
 #include "../../utest.h"
 #include "syntax_analyzer.c"
 
-UTEST(lexer, lex) {
-  char const *src = "class {}";
+bool token_equal(Token const *a, Token const *b) {
+  return a->kind == b->kind && a->len == b->len && a->offset == b->offset;
+}
 
-  Arena arena = {0};
-  Lexer lexer = {.src = src, .src_len = strlen(src), .cur = 0};
-  TokenList tokens = {0};
-  Error err = {0};
+UTEST(lexer, advance_happy) {
+  Arena scratch = {0};
 
-  lexer_lex(&lexer, &arena, &tokens, &err);
-  ASSERT_EQ(err.kind, ERR_UNSET);
-  ASSERT_TRUE(tokens.count == 3);
+  struct {
+    char const *name;
+    char const *src;
+    Token const *expected_tokens;
+    size_t expected_tokens_len;
+  } test_cases[] = {
+      {
+          .name = "should tokenize empty class",
+          .src = "class Main {}",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_CLASS, 0, 5},
+                  {TK_IDENT, 6, 4},
+                  {TK_LCURLY, 11, 1},
+                  {TK_RCURLY, 12, 1},
+              },
+          .expected_tokens_len = 4,
+      },
+      {
+          .name = "should tokenize field declaration",
+          .src = "field int x, y;",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_FIELD, 0, 5},
+                  {TK_INT, 6, 3},
+                  {TK_IDENT, 10, 1},
+                  {TK_COMMA, 11, 1},
+                  {TK_IDENT, 13, 1},
+                  {TK_SEMICOLON, 14, 1},
+              },
+          .expected_tokens_len = 6,
+      },
+      {
+          .name = "should tokenize let statement with integer constant",
+          .src = "let sum = a + 10;",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_LET, 0, 3},
+                  {TK_IDENT, 4, 3},
+                  {TK_EQ, 8, 1},
+                  {TK_IDENT, 10, 1},
+                  {TK_PLUS, 12, 1},
+                  {TK_INT_CONST, 14, 2},
+                  {TK_SEMICOLON, 16, 1},
+              },
+          .expected_tokens_len = 7,
+      },
+      {
+          .name = "should tokenize method call with string constant",
+          .src = "do Output.printString(\"hello\");",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_DO, 0, 2},
+                  {TK_IDENT, 3, 6},
+                  {TK_DOT, 9, 1},
+                  {TK_IDENT, 10, 11},
+                  {TK_LPAREN, 21, 1},
+                  {TK_STR_CONST, 23, 5}, // or {TK_STR_CONST, 22, 7} if including quotes
+                  {TK_RPAREN, 29, 1},
+                  {TK_SEMICOLON, 30, 1},
+              },
+          .expected_tokens_len = 8,
+      },
+      {
+          .name = "should tokenize if statement with array access and return",
+          .src = "if (a[0] < 5) { return true; }",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_IF, 0, 2},
+                  {TK_LPAREN, 3, 1},
+                  {TK_IDENT, 4, 1},
+                  {TK_LBRACKET, 5, 1},
+                  {TK_INT_CONST, 6, 1},
+                  {TK_RBRACKET, 7, 1},
+                  {TK_LT, 9, 1},
+                  {TK_INT_CONST, 11, 1},
+                  {TK_RPAREN, 12, 1},
+                  {TK_LCURLY, 14, 1},
+                  {TK_RETURN, 16, 6},
+                  {TK_TRUE, 23, 4},
+                  {TK_SEMICOLON, 27, 1},
+                  {TK_RCURLY, 29, 1},
+              },
+          .expected_tokens_len = 14,
+      },
+  };
 
-  ASSERT_TRUE(tokens.items[0].kind == TK_CLASS);
-  ASSERT_TRUE(tokens.items[0].offset == 0);
-  ASSERT_TRUE(tokens.items[0].len == 5);
+  struct ActualTokens {
+    Token *items;
+    size_t count;
+    size_t capacity;
+  };
 
-  ASSERT_TRUE(tokens.items[1].kind == TK_LCURLY);
-  ASSERT_TRUE(tokens.items[1].offset == 6);
-  ASSERT_TRUE(tokens.items[1].len == 1);
+  size_t num_test_cases = sizeof(test_cases) / sizeof(test_cases[0]);
+  for (size_t i = 0; i < num_test_cases; i++) {
+    puts(test_cases[i].name);
+    Lexer lexer = {.src = test_cases[i].src,
+                   .src_len = strlen(test_cases[i].src),
+                   .cur = 0};
+    Token tok = {0};
+    Error err = {0};
+    struct ActualTokens actual = {0};
+    while (true) {
+      lexer_advance(&lexer, &tok, &err);
+      if (err.kind == ERR_EOF)
+        break;
+      ASSERT_EQ(err.kind, ERR_UNSET);
+      arena_da_append(&scratch, &actual, tok);
+    }
+    ASSERT_EQ(test_cases[i].expected_tokens_len, actual.count);
+    for (size_t j = 0; j < actual.count; j++) {
+      ASSERT_TRUE(
+          token_equal(&test_cases[i].expected_tokens[j], &actual.items[j]));
+    }
 
-  ASSERT_TRUE(tokens.items[2].kind == TK_RCURLY);
-  ASSERT_TRUE(tokens.items[2].offset == 7);
-  ASSERT_TRUE(tokens.items[2].len == 1);
+    arena_reset(&scratch);
+  }
 
-  arena_free(&arena);
+  arena_free(&scratch);
 }
 
 UTEST_MAIN()
