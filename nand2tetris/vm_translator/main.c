@@ -1,5 +1,6 @@
 #define _DEFAULT_SOURCE
 #include "vm_translator.c"
+#include <assert.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -63,68 +64,121 @@ void splitext(char const *file_name, Arena *arena, char **basename,
   }
 }
 
+typedef struct {
+  size_t id;
+  char const *path;
+  FILE *f;
+} SourceFile;
+
+typedef struct {
+  SourceFile *items;
+  size_t count;
+  size_t capacity;
+} SourceFileList;
+
 /**
  * List all files with extension .vm from the given directory. The output string
  * array will be allocated from the given arena allocator.
  */
-int list_vm_files(char const *dir_path, Arena *arena, size_t *out_ls_len,
-                  VmSourceFile **out_ls) {
+int list_vm_files(char const *dir_path, Arena *arena, SourceFileList *out) {
   DIR *dir = opendir(dir_path);
   if (dir == nullptr)
     return -1;
 
   // Arena mark to revert to in case of failure.
   Arena_Mark snapshot = arena_snapshot(arena);
-  struct FileList {
-    VmSourceFile *items;
-    size_t count;
-    size_t capacity;
-  };
-  struct FileList ls = {0};
 
   int retval = -1;
-  char file_path[1024];
+  char *file_path;
   struct dirent *entry;
   bool fopen_all_succeeded = true;
+
   while (true) {
     entry = readdir(dir);
     if (entry == nullptr)
       break;
-    if (entry->d_type == DT_REG) {
-      char *base_name = nullptr;
-      char *ext = nullptr;
-      splitext(entry->d_name, arena, &base_name, &ext);
-      if (strncmp(ext, "vm", 2) == 0) {
-        // TODO: normalize file path
-        snprintf(file_path, sizeof(file_path), "%s/%s", dir_path,
-                 entry->d_name);
-        FILE *input_file = fopen(file_path, "r");
-        if (!input_file) {
-          fopen_all_succeeded = false;
-          goto cleanup;
-        }
+    if (entry->d_type != DT_REG) {
+      continue;
+    }
 
-        VmSourceFile vif = {
-            .symbol_prefix = base_name,
-            .f = input_file,
-        };
-        arena_da_append(arena, &ls, vif);
+    char *base_name = nullptr;
+    char *ext = nullptr;
+    splitext(entry->d_name, arena, &base_name, &ext);
+    if (strncmp(ext, "vm", 2) == 0) {
+      file_path = arena_sprintf(arena, "%s/%s", dir_path, entry->d_name);
+      FILE *input_file = fopen(file_path, "r");
+      if (!input_file) {
+        fopen_all_succeeded = false;
+        goto cleanup;
       }
+
+      SourceFile src = {
+          .id = out->count,
+          .path = file_path,
+          .f = input_file,
+      };
+      arena_da_append(arena, out, src);
     }
   }
 
-  *out_ls = ls.items;
-  *out_ls_len = ls.count;
   retval = 0;
 cleanup:
   if (!fopen_all_succeeded) {
-    for (size_t i = 0; i < ls.count; i++) {
-      fclose(ls.items[i].f);
+    for (size_t i = 0; i < out->count; i++) {
+      fclose(out->items[i].f);
     }
+    *out = (SourceFileList){0};
     arena_rewind(arena, snapshot);
   }
   closedir(dir);
   return retval;
+}
+
+int translate(SourceFileList *sources, FILE *output) {
+  int res = 0;
+  Translator code_translator = {0};
+  VmError err = {0};
+
+  Arena scratch = {0};
+  VmSourceFile *vm_files =
+      arena_alloc(&scratch, sources->count * sizeof(*vm_files));
+  for (size_t i = 0; i < sources->count; i++) {
+    char *file_name = nullptr;
+    char *basename = nullptr;
+    path_split(sources->items[i].path, &scratch, nullptr, &file_name);
+    splitext(file_name, &scratch, &basename, nullptr);
+    vm_files[i] = (VmSourceFile){
+        .symbol_prefix = basename,
+        .f = sources->items[i].f,
+    };
+  }
+
+  translator_init(&code_translator);
+  translator_translate(&code_translator, sources->count, vm_files, false,
+                       output, &err);
+  if (err.kind != VM_ERR_UNSET) {
+    res = -1;
+
+    if (err.kind == VM_ERR_IO) {
+      fprintf(stderr, "%s\n", err.message);
+    } else {
+      SourceFile *err_src = nullptr;
+      for (size_t i = 0; i < sources->count; i++) {
+        if (err.loc.file_id == sources->items[i].id) {
+          err_src = sources->items + i;
+          break;
+        }
+      }
+      assert(err_src != nullptr);
+
+      fprintf(stderr, "%s:%zu:%zu: %s\n", err_src->path, err.loc.line,
+              err.loc.col, err.message);
+    }
+  }
+
+  translator_deinit(&code_translator);
+  arena_free(&scratch);
+  return res;
 }
 
 int main(int argc, char *argv[argc]) {
@@ -142,10 +196,9 @@ int main(int argc, char *argv[argc]) {
 
   int retval = EXIT_FAILURE;
   Arena scratch = {0};
-  VmSourceFile *in_files = nullptr;
+  SourceFileList file_list = {0};
   size_t in_files_len = 0;
   FILE *out_file = nullptr;
-  Translator code_translator = {0};
   int res;
 
   char *parent_dir = nullptr;
@@ -153,7 +206,7 @@ int main(int argc, char *argv[argc]) {
   path_split(vm_input_path, &scratch, &parent_dir, &basename);
 
   if (S_ISDIR(st.st_mode)) {
-    res = list_vm_files(vm_input_path, &scratch, &in_files_len, &in_files);
+    res = list_vm_files(vm_input_path, &scratch, &file_list);
     if (res != 0)
       goto cleanup;
 
@@ -170,15 +223,15 @@ int main(int argc, char *argv[argc]) {
       perror("open single file");
       goto cleanup;
     }
+    SourceFile src = {
+        .id = 0,
+        .path = vm_input_path,
+        .f = in_file,
+    };
+    arena_da_append(&scratch, &file_list, src);
 
     char *filename_stem = nullptr;
     splitext(basename, &scratch, &filename_stem, nullptr);
-    in_files = arena_alloc(&scratch, sizeof(VmSourceFile));
-    in_files[0] = (VmSourceFile){
-        .symbol_prefix = filename_stem,
-        .f = in_file,
-    };
-    in_files_len = 1;
 
     char const *asm_file_path =
         arena_sprintf(&scratch, "%s%s.asm", parent_dir, filename_stem);
@@ -193,26 +246,16 @@ int main(int argc, char *argv[argc]) {
     goto cleanup;
   }
 
-  VmError err = {0};
-  translator_init(&code_translator);
-  translator_translate(&code_translator, in_files_len, in_files, false,
-                       out_file, &err);
-  if (err.kind != VM_ERR_UNSET) {
-    if (err.kind == VM_ERR_IO) {
-      fprintf(stderr, "%s\n", err.message);
-    } else {
-      fprintf(stderr, "%s:%zu:%zu: %s\n", "TODO", err.loc.line, err.loc.col, err.message);
-    }
+  if (translate(&file_list, out_file) != 0) {
     goto cleanup;
   }
   retval = EXIT_SUCCESS;
 
 cleanup:
-  translator_deinit(&code_translator);
   if (out_file)
     fclose(out_file);
   for (size_t i = 0; i < in_files_len; i++) {
-    fclose(in_files[i].f);
+    fclose(file_list.items[i].f);
   }
   arena_free(&scratch);
   return retval;
