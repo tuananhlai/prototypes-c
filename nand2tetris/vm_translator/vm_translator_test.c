@@ -10,9 +10,9 @@
 
 void test_translate() {
   struct {
-    const char *name;
-    const char *vm_code;
-    const char *expected_hack;
+    char const *name;
+    char const *vm_code;
+    char const *expected_hack;
     VmErrorKind expected_err;
   } test_cases[] = {
       {
@@ -503,6 +503,17 @@ void test_translate() {
           .expected_err = VM_ERR_UNSET,
       },
       {
+          .name =
+              "should accept a symbol that is a prefix's of certain keyword",
+          .vm_code = "label pus",
+          .expected_hack = "(pus)\n",
+      },
+      {
+          .name = "should accept a symbol whose prefix is a keyword",
+          .vm_code = "label pusha",
+          .expected_hack = "(pusha)\n",
+      },
+      {
           .name = "should return error on invalid character",
           .vm_code = "&",
           .expected_err = VM_ERR_GENERIC,
@@ -543,6 +554,9 @@ void test_translate() {
 
     FILE *in = fmemopen((void *)test_cases[i].vm_code,
                         strlen(test_cases[i].vm_code), "r");
+    VmSourceFile files[] = {
+        {.f = in, .symbol_prefix = "Test"},
+    };
     char *out_buf = NULL;
     size_t out_len = 0;
     FILE *out = open_memstream(&out_buf, &out_len);
@@ -550,7 +564,8 @@ void test_translate() {
     VmError err = {0};
     Translator t = {0};
     translator_init(&t);
-    translator_translate_single(&t, "Test", in, out, &err);
+    translator_translate(&t, sizeof(files) / sizeof(files[0]), files, true, out,
+                         &err);
     translator_deinit(&t);
     fclose(in);
     fclose(out);

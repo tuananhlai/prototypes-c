@@ -7,7 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-void path_split(const char *file_path, Arena *arena, char **path,
+void path_split(char const *file_path, Arena *arena, char **path,
                 char **file_name) {
   size_t n = strlen(file_path);
   size_t start = n;
@@ -35,7 +35,7 @@ void path_split(const char *file_path, Arena *arena, char **path,
 }
 
 /** Split the given file name ("sample.txt") into its stem and extension. */
-void splitext(const char *file_name, Arena *arena, char **basename,
+void splitext(char const *file_name, Arena *arena, char **basename,
               char **ext) {
   size_t n = strlen(file_name);
   size_t last_dot_idx = n;
@@ -67,8 +67,8 @@ void splitext(const char *file_name, Arena *arena, char **basename,
  * List all files with extension .vm from the given directory. The output string
  * array will be allocated from the given arena allocator.
  */
-int list_vm_files(const char *dir_path, Arena *arena, size_t *out_ls_len,
-                  VmInputFile **out_ls) {
+int list_vm_files(char const *dir_path, Arena *arena, size_t *out_ls_len,
+                  VmSourceFile **out_ls) {
   DIR *dir = opendir(dir_path);
   if (dir == nullptr)
     return -1;
@@ -76,7 +76,7 @@ int list_vm_files(const char *dir_path, Arena *arena, size_t *out_ls_len,
   // Arena mark to revert to in case of failure.
   Arena_Mark snapshot = arena_snapshot(arena);
   struct FileList {
-    VmInputFile *items;
+    VmSourceFile *items;
     size_t count;
     size_t capacity;
   };
@@ -104,7 +104,7 @@ int list_vm_files(const char *dir_path, Arena *arena, size_t *out_ls_len,
           goto cleanup;
         }
 
-        VmInputFile vif = {
+        VmSourceFile vif = {
             .symbol_prefix = base_name,
             .f = input_file,
         };
@@ -133,7 +133,7 @@ int main(int argc, char *argv[argc]) {
     return EXIT_FAILURE;
   }
 
-  const char *vm_input_path = argv[1];
+  char const *vm_input_path = argv[1];
   struct stat st;
   if (stat(vm_input_path, &st)) {
     perror("reading stat");
@@ -142,7 +142,7 @@ int main(int argc, char *argv[argc]) {
 
   int retval = EXIT_FAILURE;
   Arena scratch = {0};
-  VmInputFile *in_files = nullptr;
+  VmSourceFile *in_files = nullptr;
   size_t in_files_len = 0;
   FILE *out_file = nullptr;
   Translator code_translator = {0};
@@ -157,7 +157,7 @@ int main(int argc, char *argv[argc]) {
     if (res != 0)
       goto cleanup;
 
-    const char *asm_file_path =
+    char const *asm_file_path =
         arena_sprintf(&scratch, "%s/%s.asm", vm_input_path, basename);
     out_file = fopen(asm_file_path, "w");
     if (!out_file) {
@@ -173,14 +173,14 @@ int main(int argc, char *argv[argc]) {
 
     char *filename_stem = nullptr;
     splitext(basename, &scratch, &filename_stem, nullptr);
-    in_files = arena_alloc(&scratch, sizeof(VmInputFile));
-    in_files[0] = (VmInputFile){
+    in_files = arena_alloc(&scratch, sizeof(VmSourceFile));
+    in_files[0] = (VmSourceFile){
         .symbol_prefix = filename_stem,
         .f = in_file,
     };
     in_files_len = 1;
 
-    const char *asm_file_path =
+    char const *asm_file_path =
         arena_sprintf(&scratch, "%s%s.asm", parent_dir, filename_stem);
     out_file = fopen(asm_file_path, "w");
     if (!out_file) {
@@ -195,10 +195,14 @@ int main(int argc, char *argv[argc]) {
 
   VmError err = {0};
   translator_init(&code_translator);
-  translator_translate(&code_translator, in_files_len, in_files, out_file,
-                       &err);
+  translator_translate(&code_translator, in_files_len, in_files, false,
+                       out_file, &err);
   if (err.kind != VM_ERR_UNSET) {
-    vm_error_print(&err, stderr);
+    if (err.kind == VM_ERR_IO) {
+      fprintf(stderr, "%s\n", err.message);
+    } else {
+      fprintf(stderr, "%s:%zu:%zu: %s\n", "TODO", err.loc.line, err.loc.col, err.message);
+    }
     goto cleanup;
   }
   retval = EXIT_SUCCESS;
