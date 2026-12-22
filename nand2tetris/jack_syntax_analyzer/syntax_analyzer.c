@@ -14,13 +14,26 @@ typedef struct {
 
 typedef enum {
   TK_CLASS = 0,
+  TK_CONSTRUCTOR,
+  TK_FUNCTION,
+  TK_METHOD,
   TK_FIELD,
+  TK_STATIC,
+  TK_VAR,
   TK_INT,
+  TK_CHAR,
+  TK_BOOLEAN,
+  TK_VOID,
+  TK_TRUE,
+  TK_FALSE,
+  TK_NULL,
+  TK_THIS,
   TK_LET,
   TK_DO,
   TK_IF,
+  TK_ELSE,
+  TK_WHILE,
   TK_RETURN,
-  TK_TRUE,
   TK_LCURLY,
   TK_RCURLY,
   TK_LPAREN,
@@ -31,8 +44,15 @@ typedef enum {
   TK_COMMA,
   TK_SEMICOLON,
   TK_PLUS,
+  TK_MINUS,
+  TK_STAR,
+  TK_SLASH,
+  TK_AMP,
+  TK_PIPE,
   TK_LT,
+  TK_GT,
   TK_EQ,
+  TK_TILDE,
   TK_INT_CONST,
   TK_STR_CONST,
   TK_IDENT,
@@ -40,8 +60,45 @@ typedef enum {
 
 static char const *const keywords[] = {
     [TK_CLASS] = "class",
+    [TK_CONSTRUCTOR] = "constructor",
+    [TK_FUNCTION] = "function",
+    [TK_METHOD] = "method",
+    [TK_FIELD] = "field",
+    [TK_STATIC] = "static",
+    [TK_VAR] = "var",
+    [TK_INT] = "int",
+    [TK_CHAR] = "char",
+    [TK_BOOLEAN] = "boolean",
+    [TK_VOID] = "void",
+    [TK_TRUE] = "true",
+    [TK_FALSE] = "false",
+    [TK_NULL] = "null",
+    [TK_THIS] = "this",
+    [TK_LET] = "let",
+    [TK_DO] = "do",
+    [TK_IF] = "if",
+    [TK_ELSE] = "else",
+    [TK_WHILE] = "while",
+    [TK_RETURN] = "return",
     [TK_LCURLY] = "{",
     [TK_RCURLY] = "}",
+    [TK_LPAREN] = "(",
+    [TK_RPAREN] = ")",
+    [TK_LBRACKET] = "[",
+    [TK_RBRACKET] = "]",
+    [TK_DOT] = ".",
+    [TK_COMMA] = ",",
+    [TK_SEMICOLON] = ";",
+    [TK_PLUS] = "+",
+    [TK_MINUS] = "-",
+    [TK_STAR] = "*",
+    [TK_SLASH] = "/",
+    [TK_AMP] = "&",
+    [TK_PIPE] = "|",
+    [TK_LT] = "<",
+    [TK_GT] = ">",
+    [TK_EQ] = "=",
+    [TK_TILDE] = "~",
 };
 static size_t const NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
 
@@ -147,7 +204,7 @@ static int lexer_read_symbol(Lexer *l, Token *out) {
   return 0;
 }
 
-static void lexer_read_int(Lexer *l, Token *out, Error *out_err) {
+static void lexer_read_int_const(Lexer *l, Token *out, Error *out_err) {
   assert(l->cur < l->src_len);
   assert(isdigit(l->src[l->cur]));
 
@@ -157,8 +214,9 @@ static void lexer_read_int(Lexer *l, Token *out, Error *out_err) {
   }
   if (tok_offset_end < l->src_len &&
       is_identifier_char(l->src[tok_offset_end])) {
-    error_set(out_err, ERR_LEX, (SourceLoc){0}, "invalid number literal: '%.*s'",
-              (int)(tok_offset_end - l->cur), l->src + l->cur);
+    error_set(out_err, ERR_LEX, (SourceLoc){0},
+              "invalid number literal: '%.*s'", (int)(tok_offset_end - l->cur),
+              l->src + l->cur);
     return;
   }
   *out = (Token){
@@ -174,7 +232,8 @@ static void lexer_read_ident(Lexer *l, Token *out) {
   assert(is_identifier_char(l->src[l->cur]));
 
   size_t tok_offset_end = l->cur;
-  while (tok_offset_end < l->src_len && is_identifier_char(l->src[tok_offset_end])) {
+  while (tok_offset_end < l->src_len &&
+         is_identifier_char(l->src[tok_offset_end])) {
     tok_offset_end++;
   }
   *out = (Token){
@@ -183,6 +242,29 @@ static void lexer_read_ident(Lexer *l, Token *out) {
       .len = tok_offset_end - l->cur,
   };
   l->cur = tok_offset_end;
+}
+
+static void lexer_read_str_const(Lexer *l, Token *out, Error *out_err) {
+  assert(l->cur < l->src_len);
+  assert(l->src[l->cur] == '"');
+
+  size_t tok_offset_end = l->cur + 1;
+  while (tok_offset_end < l->src_len && l->src[tok_offset_end] != '"') {
+    tok_offset_end++;
+  }
+  if (tok_offset_end >= l->src_len) {
+    error_set(out_err, ERR_LEX, (SourceLoc){0},
+              "unclosed string literals: '%.*s'",
+              (int)(tok_offset_end - l->cur), l->src + l->cur);
+    return;
+  }
+
+  *out = (Token){
+      .kind = TK_STR_CONST,
+      .offset = l->cur + 1,
+      .len = tok_offset_end - l->cur - 1, // exclude '"' character at either end
+  };
+  l->cur = tok_offset_end + 1; // skip the end '"' character.
 }
 
 void lexer_advance(Lexer *l, Token *out, Error *out_err) {
@@ -205,7 +287,12 @@ void lexer_advance(Lexer *l, Token *out, Error *out_err) {
   }
 
   if (isdigit(cur_char)) {
-    lexer_read_int(l, out, out_err);
+    lexer_read_int_const(l, out, out_err);
+    return;
+  }
+
+  if (cur_char == '"') {
+    lexer_read_str_const(l, out, out_err);
     return;
   }
 

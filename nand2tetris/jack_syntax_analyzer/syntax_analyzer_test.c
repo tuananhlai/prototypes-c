@@ -61,8 +61,7 @@ UTEST(lexer, advance_happy) {
                   {TK_DOT, 9, 1},
                   {TK_IDENT, 10, 11},
                   {TK_LPAREN, 21, 1},
-                  {TK_STR_CONST, 23,
-                   5}, // or {TK_STR_CONST, 22, 7} if including quotes
+                  {TK_STR_CONST, 23, 5},
                   {TK_RPAREN, 29, 1},
                   {TK_SEMICOLON, 30, 1},
               },
