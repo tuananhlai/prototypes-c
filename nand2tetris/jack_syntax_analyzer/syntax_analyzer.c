@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <complex.h>
 #include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -128,6 +129,7 @@ typedef struct {
 typedef enum {
   ERR_UNSET = 0,
   ERR_LEX,
+  ERR_PARSE,
   ERR_EOF,
 } ErrorKind;
 
@@ -303,4 +305,38 @@ void lexer_advance(Lexer *l, Token *out, Error *out_err) {
 
   error_set(out_err, ERR_LEX, (SourceLoc){0}, "invalid character: '%c'",
             cur_char);
+}
+
+typedef struct {
+  char const *name;
+} ClassNode;
+
+typedef struct {
+  Lexer *lexer;
+  Arena *arena;
+} Parser;
+
+void parser_consume(Parser *p, TokenKind kind, Token *out, Error *out_err) {
+  Token tok = {0};
+  Error lex_err = {0};
+  lexer_advance(p->lexer, &tok, &lex_err);
+  if (lex_err.kind != ERR_UNSET) {
+    *out_err = lex_err;
+    return;
+  }
+
+  if (tok.kind != kind) {
+    error_set(out_err, ERR_PARSE, (SourceLoc){0}, "unexpected token");
+    return;
+  }
+
+  *out = tok;
+}
+
+void *parser_parse_class(Parser *p, ClassNode *out, Error *out_err) {
+  Token tok = {0};
+  parser_consume(p, TK_CLASS, &tok, out_err);
+  parser_consume(p, TK_IDENT, &tok, out_err);
+  parser_consume(p, TK_LCURLY, &tok, out_err);
+  parser_consume(p, TK_RCURLY, &tok, out_err);
 }
