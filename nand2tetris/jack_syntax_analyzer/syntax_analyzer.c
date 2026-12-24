@@ -81,31 +81,11 @@ static char const *const keywords[] = {
     [TK_ELSE] = "else",
     [TK_WHILE] = "while",
     [TK_RETURN] = "return",
-    [TK_LCURLY] = "{",
-    [TK_RCURLY] = "}",
-    [TK_LPAREN] = "(",
-    [TK_RPAREN] = ")",
-    [TK_LBRACKET] = "[",
-    [TK_RBRACKET] = "]",
-    [TK_DOT] = ".",
-    [TK_COMMA] = ",",
-    [TK_SEMICOLON] = ";",
-    [TK_PLUS] = "+",
-    [TK_MINUS] = "-",
-    [TK_STAR] = "*",
-    [TK_SLASH] = "/",
-    [TK_AMP] = "&",
-    [TK_PIPE] = "|",
-    [TK_LT] = "<",
-    [TK_GT] = ">",
-    [TK_EQ] = "=",
-    [TK_TILDE] = "~",
 };
-static size_t const NUM_KEYWORDS = sizeof(keywords) / sizeof(keywords[0]);
 
 static int keyword_to_token_kind(size_t n, char const keyword[n],
                                  TokenKind *out) {
-  for (size_t i = 0; i < NUM_KEYWORDS; i++) {
+  for (size_t i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++) {
     if (keywords[i] == nullptr)
       continue;
     if (n == strlen(keywords[i]) && strncmp(keywords[i], keyword, n) == 0) {
@@ -117,12 +97,33 @@ static int keyword_to_token_kind(size_t n, char const keyword[n],
   return 1;
 }
 
+static char const *const symbols[] = {
+    [TK_LCURLY] = "{", [TK_RCURLY] = "}",   [TK_LPAREN] = "(",
+    [TK_RPAREN] = ")", [TK_LBRACKET] = "[", [TK_RBRACKET] = "]",
+    [TK_DOT] = ".",    [TK_COMMA] = ",",    [TK_SEMICOLON] = ";",
+    [TK_PLUS] = "+",   [TK_MINUS] = "-",    [TK_STAR] = "*",
+    [TK_SLASH] = "/",  [TK_AMP] = "&",      [TK_PIPE] = "|",
+    [TK_LT] = "<",     [TK_GT] = ">",       [TK_EQ] = "=",
+    [TK_TILDE] = "~",
+};
+static int symbol_to_token_kind(char c, TokenKind *out) {
+  for (size_t i = 0; i < sizeof(symbols) / sizeof(symbols[0]); i++) {
+    if (symbols[i] == nullptr)
+      continue;
+    if (c == symbols[i][0]) {
+      *out = (TokenKind)i;
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static bool is_keyword_char(char c) { return c >= 'a' && c <= 'z'; }
 static bool is_identifier_char(char c) { return isalnum(c) || c == '_'; }
 
 typedef struct {
   TokenKind kind;
-  size_t offset;
+  char const *val;
   size_t len;
 } Token;
 
@@ -186,8 +187,8 @@ static int lexer_read_keyword(Lexer *l, Token *out) {
 
   *out = (Token){
       .kind = kind,
-      .offset = l->cur,
-      .len = tok_offset_end - l->cur,
+      .val = keywords[kind],
+      .len = strlen(keywords[kind]),
   };
   l->cur = tok_offset_end;
   return 0;
@@ -197,16 +198,17 @@ static int lexer_read_symbol(Lexer *l, Token *out) {
   assert(l->cur < l->src_len);
 
   TokenKind kind;
-  if (keyword_to_token_kind(1, l->src + l->cur, &kind) != 0) {
+  if (symbol_to_token_kind(l->src[l->cur], &kind) != 0) {
     return 1;
   }
 
-  *out = (Token){.kind = kind, .offset = l->cur, .len = 1};
+  *out = (Token){.kind = kind, .val = symbols[kind], .len = 1};
   l->cur++;
   return 0;
 }
 
-static void lexer_read_int_const(Lexer *l, Token *out, Error *out_err) {
+static void lexer_read_int_const(Lexer *l, Arena *arena, Token *out,
+                                 Error *out_err) {
   assert(l->cur < l->src_len);
   assert(isdigit(l->src[l->cur]));
 
@@ -221,15 +223,16 @@ static void lexer_read_int_const(Lexer *l, Token *out, Error *out_err) {
               l->src + l->cur);
     return;
   }
+  size_t len = tok_offset_end - l->cur;
   *out = (Token){
       .kind = TK_INT_CONST,
-      .offset = l->cur,
-      .len = tok_offset_end - l->cur,
+      .val = arena_memdup(arena, (void *)(l->src + l->cur), len),
+      .len = len,
   };
   l->cur = tok_offset_end;
 }
 
-static void lexer_read_ident(Lexer *l, Token *out) {
+static void lexer_read_ident(Lexer *l, Arena *arena, Token *out) {
   assert(l->cur < l->src_len);
   assert(is_identifier_char(l->src[l->cur]));
 
@@ -238,15 +241,17 @@ static void lexer_read_ident(Lexer *l, Token *out) {
          is_identifier_char(l->src[tok_offset_end])) {
     tok_offset_end++;
   }
+  size_t len = tok_offset_end - l->cur;
   *out = (Token){
       .kind = TK_IDENT,
-      .offset = l->cur,
-      .len = tok_offset_end - l->cur,
+      .val = arena_memdup(arena, (void *)(l->src + l->cur), len),
+      .len = len,
   };
   l->cur = tok_offset_end;
 }
 
-static void lexer_read_str_const(Lexer *l, Token *out, Error *out_err) {
+static void lexer_read_str_const(Lexer *l, Arena *arena, Token *out,
+                                 Error *out_err) {
   assert(l->cur < l->src_len);
   assert(l->src[l->cur] == '"');
 
@@ -261,15 +266,17 @@ static void lexer_read_str_const(Lexer *l, Token *out, Error *out_err) {
     return;
   }
 
+  size_t len =
+      tok_offset_end - l->cur - 1; // exclude '"' character at either end
   *out = (Token){
       .kind = TK_STR_CONST,
-      .offset = l->cur + 1,
-      .len = tok_offset_end - l->cur - 1, // exclude '"' character at either end
+      .val = arena_memdup(arena, (void *)(l->src + l->cur + 1), len),
+      .len = len,
   };
   l->cur = tok_offset_end + 1; // skip the end '"' character.
 }
 
-void lexer_advance(Lexer *l, Token *out, Error *out_err) {
+void lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
   while (l->cur < l->src_len && isspace(l->src[l->cur])) {
     l->cur++;
   }
@@ -289,17 +296,17 @@ void lexer_advance(Lexer *l, Token *out, Error *out_err) {
   }
 
   if (isdigit(cur_char)) {
-    lexer_read_int_const(l, out, out_err);
+    lexer_read_int_const(l, arena, out, out_err);
     return;
   }
 
   if (cur_char == '"') {
-    lexer_read_str_const(l, out, out_err);
+    lexer_read_str_const(l, arena, out, out_err);
     return;
   }
 
   if (is_identifier_char(cur_char)) {
-    lexer_read_ident(l, out);
+    lexer_read_ident(l, arena, out);
     return;
   }
 
@@ -308,35 +315,6 @@ void lexer_advance(Lexer *l, Token *out, Error *out_err) {
 }
 
 typedef struct {
-  char const *name;
-} ClassNode;
-
-typedef struct {
-  Lexer *lexer;
-  Arena *arena;
-} Parser;
-
-void parser_consume(Parser *p, TokenKind kind, Token *out, Error *out_err) {
-  Token tok = {0};
-  Error lex_err = {0};
-  lexer_advance(p->lexer, &tok, &lex_err);
-  if (lex_err.kind != ERR_UNSET) {
-    *out_err = lex_err;
-    return;
-  }
-
-  if (tok.kind != kind) {
-    error_set(out_err, ERR_PARSE, (SourceLoc){0}, "unexpected token");
-    return;
-  }
-
-  *out = tok;
-}
-
-void *parser_parse_class(Parser *p, ClassNode *out, Error *out_err) {
-  Token tok = {0};
-  parser_consume(p, TK_CLASS, &tok, out_err);
-  parser_consume(p, TK_IDENT, &tok, out_err);
-  parser_consume(p, TK_LCURLY, &tok, out_err);
-  parser_consume(p, TK_RCURLY, &tok, out_err);
-}
+  Lexer *l;
+  FILE *out;
+} SyntaxAnalyzer;

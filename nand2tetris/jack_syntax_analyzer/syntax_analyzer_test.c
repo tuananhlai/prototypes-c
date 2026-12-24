@@ -15,10 +15,10 @@ UTEST(lexer, advance_happy) {
           .src = "class Main {}",
           .expected_tokens =
               (Token const[]){
-                  {TK_CLASS, 0, 5},
-                  {TK_IDENT, 6, 4},
-                  {TK_LCURLY, 11, 1},
-                  {TK_RCURLY, 12, 1},
+                  {TK_CLASS, "class", 5},
+                  {TK_IDENT, "Main", 4},
+                  {TK_LCURLY, "{", 1},
+                  {TK_RCURLY, "}", 1},
               },
           .expected_tokens_len = 4,
       },
@@ -27,12 +27,12 @@ UTEST(lexer, advance_happy) {
           .src = "field int x, y;",
           .expected_tokens =
               (Token const[]){
-                  {TK_FIELD, 0, 5},
-                  {TK_INT, 6, 3},
-                  {TK_IDENT, 10, 1},
-                  {TK_COMMA, 11, 1},
-                  {TK_IDENT, 13, 1},
-                  {TK_SEMICOLON, 14, 1},
+                  {TK_FIELD, "field", 5},
+                  {TK_INT, "int", 3},
+                  {TK_IDENT, "x", 1},
+                  {TK_COMMA, ",", 1},
+                  {TK_IDENT, "y", 1},
+                  {TK_SEMICOLON, ";", 1},
               },
           .expected_tokens_len = 6,
       },
@@ -41,13 +41,13 @@ UTEST(lexer, advance_happy) {
           .src = "let sum = a + 10;",
           .expected_tokens =
               (Token const[]){
-                  {TK_LET, 0, 3},
-                  {TK_IDENT, 4, 3},
-                  {TK_EQ, 8, 1},
-                  {TK_IDENT, 10, 1},
-                  {TK_PLUS, 12, 1},
-                  {TK_INT_CONST, 14, 2},
-                  {TK_SEMICOLON, 16, 1},
+                  {TK_LET, "let", 3},
+                  {TK_IDENT, "sum", 3},
+                  {TK_EQ, "=", 1},
+                  {TK_IDENT, "a", 1},
+                  {TK_PLUS, "+", 1},
+                  {TK_INT_CONST, "10", 2},
+                  {TK_SEMICOLON, ";", 1},
               },
           .expected_tokens_len = 7,
       },
@@ -56,14 +56,14 @@ UTEST(lexer, advance_happy) {
           .src = "do Output.printString(\"hello\");",
           .expected_tokens =
               (Token const[]){
-                  {TK_DO, 0, 2},
-                  {TK_IDENT, 3, 6},
-                  {TK_DOT, 9, 1},
-                  {TK_IDENT, 10, 11},
-                  {TK_LPAREN, 21, 1},
-                  {TK_STR_CONST, 23, 5},
-                  {TK_RPAREN, 29, 1},
-                  {TK_SEMICOLON, 30, 1},
+                  {TK_DO, "do", 2},
+                  {TK_IDENT, "Output", 6},
+                  {TK_DOT, ".", 1},
+                  {TK_IDENT, "printString", 11},
+                  {TK_LPAREN, "(", 1},
+                  {TK_STR_CONST, "hello", 5},
+                  {TK_RPAREN, ")", 1},
+                  {TK_SEMICOLON, ";", 1},
               },
           .expected_tokens_len = 8,
       },
@@ -72,20 +72,20 @@ UTEST(lexer, advance_happy) {
           .src = "if (a[0] < 5) { return true; }",
           .expected_tokens =
               (Token const[]){
-                  {TK_IF, 0, 2},
-                  {TK_LPAREN, 3, 1},
-                  {TK_IDENT, 4, 1},
-                  {TK_LBRACKET, 5, 1},
-                  {TK_INT_CONST, 6, 1},
-                  {TK_RBRACKET, 7, 1},
-                  {TK_LT, 9, 1},
-                  {TK_INT_CONST, 11, 1},
-                  {TK_RPAREN, 12, 1},
-                  {TK_LCURLY, 14, 1},
-                  {TK_RETURN, 16, 6},
-                  {TK_TRUE, 23, 4},
-                  {TK_SEMICOLON, 27, 1},
-                  {TK_RCURLY, 29, 1},
+                  {TK_IF, "if", 2},
+                  {TK_LPAREN, "(", 1},
+                  {TK_IDENT, "a", 1},
+                  {TK_LBRACKET, "[", 1},
+                  {TK_INT_CONST, "0", 1},
+                  {TK_RBRACKET, "]", 1},
+                  {TK_LT, "<", 1},
+                  {TK_INT_CONST, "5", 1},
+                  {TK_RPAREN, ")", 1},
+                  {TK_LCURLY, "{", 1},
+                  {TK_RETURN, "return", 6},
+                  {TK_TRUE, "true", 4},
+                  {TK_SEMICOLON, ";", 1},
+                  {TK_RCURLY, "}", 1},
               },
           .expected_tokens_len = 14,
       },
@@ -107,7 +107,7 @@ UTEST(lexer, advance_happy) {
     Error err = {0};
     struct ActualTokens actual = {0};
     while (true) {
-      lexer_advance(&lexer, &tok, &err);
+      lexer_advance(&lexer, &scratch, &tok, &err);
       if (err.kind == ERR_EOF)
         break;
       ASSERT_EQ_MSG(err.kind, ERR_UNSET, err.message);
@@ -117,8 +117,9 @@ UTEST(lexer, advance_happy) {
     Token const *expected_tokens = test_cases[i].expected_tokens;
     for (size_t j = 0; j < actual.count; j++) {
       ASSERT_EQ(expected_tokens[j].kind, actual.items[j].kind);
-      ASSERT_EQ(expected_tokens[j].offset, actual.items[j].offset);
       ASSERT_EQ(expected_tokens[j].len, actual.items[j].len);
+      ASSERT_STRNEQ(expected_tokens[j].val, actual.items[j].val,
+                    expected_tokens[j].len);
     }
 
     arena_reset(&scratch);
