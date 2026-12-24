@@ -57,6 +57,7 @@ typedef enum {
   TK_INT_CONST,
   TK_STR_CONST,
   TK_IDENT,
+  TK_EOF,
 } TokenKind;
 
 static char const *const keywords[] = {
@@ -281,7 +282,7 @@ void lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
     l->cur++;
   }
   if (l->cur >= l->src_len) {
-    error_set(out_err, ERR_EOF, (SourceLoc){0}, "eof");
+    *out = (Token){.kind = TK_EOF};
     return;
   }
 
@@ -316,5 +317,4 @@ void lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
 
 typedef struct {
   Lexer *l;
-  FILE *out;
 } SyntaxAnalyzer;

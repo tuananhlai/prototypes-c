@@ -108,9 +108,10 @@ UTEST(lexer, advance_happy) {
     struct ActualTokens actual = {0};
     while (true) {
       lexer_advance(&lexer, &scratch, &tok, &err);
-      if (err.kind == ERR_EOF)
-        break;
       ASSERT_EQ_MSG(err.kind, ERR_UNSET, err.message);
+      if (tok.kind == TK_EOF) {
+        break;
+      }
       arena_da_append(&scratch, &actual, tok);
     }
     ASSERT_EQ(test_cases[i].expected_tokens_len, actual.count);
