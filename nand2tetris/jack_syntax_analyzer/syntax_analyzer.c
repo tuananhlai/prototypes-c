@@ -125,7 +125,6 @@ static bool is_identifier_char(char c) { return isalnum(c) || c == '_'; }
 typedef struct {
   TokenKind kind;
   char const *val;
-  size_t len;
 } Token;
 
 typedef enum {
@@ -167,6 +166,15 @@ typedef struct {
   size_t capacity;
 } TokenList;
 
+static char *arena_strndup(Arena *arena, char const *s, size_t n) {
+  char *dup = arena_alloc(arena, n + 1);
+  if (n > 0) {
+    memcpy(dup, s, n);
+  }
+  dup[n] = '\0';
+  return dup;
+}
+
 static int lexer_read_keyword(Lexer *l, Token *out) {
   assert(l->cur < l->src_len);
   assert(is_keyword_char(l->src[l->cur]));
@@ -189,7 +197,6 @@ static int lexer_read_keyword(Lexer *l, Token *out) {
   *out = (Token){
       .kind = kind,
       .val = keywords[kind],
-      .len = strlen(keywords[kind]),
   };
   l->cur = tok_offset_end;
   return 0;
@@ -203,7 +210,7 @@ static int lexer_read_symbol(Lexer *l, Token *out) {
     return 1;
   }
 
-  *out = (Token){.kind = kind, .val = symbols[kind], .len = 1};
+  *out = (Token){.kind = kind, .val = symbols[kind]};
   l->cur++;
   return 0;
 }
@@ -227,8 +234,7 @@ static void lexer_read_int_const(Lexer *l, Arena *arena, Token *out,
   size_t len = tok_offset_end - l->cur;
   *out = (Token){
       .kind = TK_INT_CONST,
-      .val = arena_memdup(arena, (void *)(l->src + l->cur), len),
-      .len = len,
+      .val = arena_strndup(arena, l->src + l->cur, len),
   };
   l->cur = tok_offset_end;
 }
@@ -245,8 +251,7 @@ static void lexer_read_ident(Lexer *l, Arena *arena, Token *out) {
   size_t len = tok_offset_end - l->cur;
   *out = (Token){
       .kind = TK_IDENT,
-      .val = arena_memdup(arena, (void *)(l->src + l->cur), len),
-      .len = len,
+      .val = arena_strndup(arena, l->src + l->cur, len),
   };
   l->cur = tok_offset_end;
 }
@@ -271,8 +276,7 @@ static void lexer_read_str_const(Lexer *l, Arena *arena, Token *out,
       tok_offset_end - l->cur - 1; // exclude '"' character at either end
   *out = (Token){
       .kind = TK_STR_CONST,
-      .val = arena_memdup(arena, (void *)(l->src + l->cur + 1), len),
-      .len = len,
+      .val = arena_strndup(arena, l->src + l->cur + 1, len),
   };
   l->cur = tok_offset_end + 1; // skip the end '"' character.
 }
@@ -317,4 +321,99 @@ void lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
 
 typedef struct {
   Lexer *l;
+  Arena *arena;
+  struct {
+    Token token;
+    bool valid;
+  } buf;
 } SyntaxAnalyzer;
+
+static void analyzer_read_token(SyntaxAnalyzer *sa, Token *out,
+                                Error *out_err) {
+  if (sa->buf.valid) {
+    *out = sa->buf.token;
+    sa->buf.valid = false;
+    return;
+  }
+
+  lexer_advance(sa->l, sa->arena, out, out_err);
+  return;
+}
+
+static void analyzer_peek_token(SyntaxAnalyzer *sa, Token *out,
+                                Error *out_err) {
+  if (sa->buf.valid) {
+    *out = sa->buf.token;
+    return;
+  }
+
+  Token tok = {0};
+  lexer_advance(sa->l, sa->arena, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  sa->buf.valid = true;
+  sa->buf.token = tok;
+  *out = tok;
+}
+
+static void analyzer_read_kind(SyntaxAnalyzer *sa, TokenKind expected_kind,
+                               Token *_Nullable out, Error *out_err) {
+  Token tok = {0};
+  analyzer_read_token(sa, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  if (tok.kind != expected_kind) {
+    error_set(out_err, ERR_PARSE, (SourceLoc){0},
+              "unexpected token: expected %d, got %d", expected_kind, tok.kind);
+    return;
+  }
+  if (out != nullptr) {
+    *out = tok;
+  }
+}
+
+static char const *keyword_tag = "keyword";
+static char const *identifier_tag = "identifier";
+static char const *symbol_tag = "symbol";
+static char const *intconst_tag = "integerConstant";
+static char const *strconst_tag = "stringConstant";
+
+static void analyzer_print(SyntaxAnalyzer *sa, char const *tag_name,
+                           char const *tag_val) {
+  printf("<%s> %s </%s>\n", tag_name, tag_val, tag_name);
+}
+
+void analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
+
+}
+
+void analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<class>");
+  Token tok = {0};
+  analyzer_read_kind(sa, TK_CLASS, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  analyzer_print(sa, keyword_tag, tok.val);
+
+  analyzer_read_kind(sa, TK_IDENT, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  analyzer_print(sa, identifier_tag, tok.val);
+
+  analyzer_read_kind(sa, TK_LCURLY, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  analyzer_print(sa, symbol_tag, tok.val);
+
+  analyzer_read_kind(sa, TK_RCURLY, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  analyzer_print(sa, symbol_tag, tok.val);
+  puts("</class>");
+}
