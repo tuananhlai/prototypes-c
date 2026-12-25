@@ -386,7 +386,54 @@ static void analyzer_print(SyntaxAnalyzer *sa, char const *tag_name,
 }
 
 void analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<classVarDec>");
+  Token tok = {0};
+  analyzer_peek_token(sa, &tok, out_err);
+  if (out_err != ERR_UNSET) {
+    return;
+  }
+  if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
+    error_set(out_err, ERR_PARSE, (SourceLoc){0},
+              "unexpected token: expected 'static' or 'field', got '%s'",
+              tok.val);
+    return;
+  }
 
+  analyzer_read_token(sa, nullptr, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  analyzer_print(sa, keyword_tag, tok.val);
+
+  // TODO: print type.
+
+  analyzer_read_kind(sa, TK_IDENT, &tok, out_err);
+  if (out_err->kind != ERR_UNSET) {
+    return;
+  }
+  analyzer_print(sa, identifier_tag, tok.val);
+
+  while (true) {
+    analyzer_peek_token(sa, &tok, out_err);
+    if (out_err->kind != ERR_UNSET) {
+      return;
+    }
+    if (tok.kind != TK_COMMA) {
+      break;
+    }
+
+    analyzer_read_token(sa, nullptr, out_err);
+    if (out_err->kind != ERR_UNSET) {
+      return;
+    }
+
+    analyzer_read_kind(sa, TK_IDENT, &tok, out_err);
+    if (out_err->kind != ERR_UNSET) {
+      return;
+    }
+    analyzer_print(sa, identifier_tag, tok.val);
+  }
+  puts("</classVarDec>");
 }
 
 void analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
