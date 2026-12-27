@@ -131,7 +131,6 @@ typedef enum {
   ERR_UNKNOWN = 0,
   ERR_LEX,
   ERR_PARSE,
-  ERR_EOF,
 } ErrorKind;
 
 typedef struct {
@@ -326,8 +325,7 @@ typedef struct {
   } buf;
 } SyntaxAnalyzer;
 
-static int analyzer_read_token(SyntaxAnalyzer *sa, Token *_Nullable out,
-                               Error *out_err) {
+static int analyzer_read_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
   if (sa->buf.valid) {
     if (out != nullptr) {
       *out = sa->buf.token;
@@ -361,7 +359,7 @@ static int analyzer_peek_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
 }
 
 static int analyzer_read_kind(SyntaxAnalyzer *sa, TokenKind expected_kind,
-                              Token *_Nullable out, Error *out_err) {
+                              Token *out, Error *out_err) {
   Token tok = {0};
   if (analyzer_read_token(sa, &tok, out_err) != 0) {
     return 1;
@@ -389,6 +387,38 @@ static void analyzer_print(SyntaxAnalyzer *sa, char const *tag_name,
   printf("<%s> %s </%s>\n", tag_name, tag_val, tag_name);
 }
 
+int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<type>");
+  Token tok = {0};
+  if (analyzer_peek_token(sa, &tok, out_err) != 0) {
+    return 1;
+  }
+  if (tok.kind != TK_INT && tok.kind != TK_CHAR && tok.kind != TK_BOOLEAN &&
+      tok.kind != TK_IDENT) {
+    return error_set(out_err, ERR_PARSE, (SourceLoc){0},
+                     "unexpected token '%s'", tok.val);
+  }
+  if (analyzer_read_token(sa, nullptr, out_err) != 0) {
+    return 1;
+  }
+
+  switch (tok.kind) {
+  case TK_INT:
+  case TK_CHAR:
+  case TK_BOOLEAN:
+    analyzer_print(sa, keyword_tag, tok.val);
+    break;
+  case TK_IDENT:
+    analyzer_print(sa, identifier_tag, tok.val);
+    break;
+  default:
+    assert(false && "unreachable state");
+  }
+
+  puts("</type>");
+  return 0;
+}
+
 int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<classVarDec>");
   Token tok = {0};
@@ -406,7 +436,9 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   }
   analyzer_print(sa, keyword_tag, tok.val);
 
-  // TODO: print type.
+  if (analyzer_analyze_type(sa, out_err) != 0) {
+    return 1;
+  }
 
   if (analyzer_read_kind(sa, TK_IDENT, &tok, out_err) != 0) {
     return 1;
@@ -451,6 +483,10 @@ int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
     return 1;
   }
   analyzer_print(sa, symbol_tag, tok.val);
+
+  if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
+    return 1;
+  }
 
   if (analyzer_read_kind(sa, TK_RCURLY, &tok, out_err) != 0) {
     return 1;

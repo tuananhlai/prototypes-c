@@ -128,9 +128,13 @@ UTEST(lexer, advance_happy) {
 }
 
 UTEST(analyzer, analyze) {
+  char const *src = "class Main {\n"
+                    "field int foo;\n"
+                    "static Obj bar;\n";
+
   Lexer lexer = {
-      .src = "class Main {}",
-      .src_len = 13,
+      .src = src,
+      .src_len = strlen(src),
   };
   Arena arena = {0};
   SyntaxAnalyzer sa = {

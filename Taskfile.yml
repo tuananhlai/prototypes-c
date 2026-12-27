@@ -5,7 +5,27 @@ version: '3'
 tasks:
   run:
     dir: '{{.USER_WORKING_DIR}}'
-    desc: Compile and run a C file
-    cmds:
-      - clang-22 -std=c23 -Wall -Wextra -Wpedantic -g3 -O0 -fsanitize=address,undefined -fno-omit-frame-pointer -Wformat=2 -fno-builtin {{.CLI_ARGS}} -o /tmp/a.out && /tmp/a.out
+    desc: Compile leading .c files and run with remaining args
     silent: true
+    cmds:
+      - |
+        set -e
+        set -- {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
+        srcs=()
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --)  shift; break ;;
+            *.c) srcs+=("$1"); shift ;;
+            *)   break ;;
+          esac
+        done
+        if [ ${#srcs[@]} -eq 0 ]; then
+          echo "usage: task run -- <file.c...> [args...]" >&2
+          exit 1
+        fi
+        bin=$(mktemp /tmp/crun.XXXXXX)
+        trap 'rm -f "$bin"' EXIT
+        clang-22 -std=c23 -Wall -Wextra -Wpedantic -g3 -O0 \
+          -fsanitize=address,undefined -fno-omit-frame-pointer \
+          -Wformat=2 -fno-builtin "${srcs[@]}" -o "$bin"
+        "$bin" "$@"
