@@ -107,8 +107,8 @@ UTEST(lexer, advance_happy) {
     Error err = {0};
     struct ActualTokens actual = {0};
     while (true) {
-      lexer_advance(&lexer, &scratch, &tok, &err);
-      ASSERT_EQ_MSG(err.kind, ERR_UNSET, err.message);
+      int res = lexer_advance(&lexer, &scratch, &tok, &err);
+      ASSERT_EQ_MSG(res, 0, err.message);
       if (tok.kind == TK_EOF) {
         break;
       }
@@ -138,8 +138,8 @@ UTEST(analyzer, analyze) {
       .l = &lexer,
   };
   Error err = {0};
-  analyzer_analyze_class(&sa, &err);
-  ASSERT_EQ(err.kind, ERR_UNSET);
+  int res = analyzer_analyze_class(&sa, &err);
+  ASSERT_EQ_MSG(res, 0, err.message);
   arena_free(&arena);
 }
 
