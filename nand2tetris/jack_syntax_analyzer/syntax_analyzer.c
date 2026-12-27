@@ -462,6 +462,10 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
     }
     analyzer_print(sa, identifier_tag, tok.val);
   }
+
+  if (analyzer_read_kind(sa, TK_SEMICOLON, nullptr, out_err) != 0) {
+    return 1;
+  }
   puts("</classVarDec>");
   return 0;
 }
@@ -484,8 +488,18 @@ int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
   }
   analyzer_print(sa, symbol_tag, tok.val);
 
-  if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
-    return 1;
+  while (true) {
+    if (analyzer_peek_token(sa, &tok, out_err) != 0) {
+      return 1;
+    }
+    // TODO: improve token buffering mechanism & add rewind.
+    if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
+      break;
+    }
+
+    if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
+      return 1;
+    }
   }
 
   if (analyzer_read_kind(sa, TK_RCURLY, &tok, out_err) != 0) {

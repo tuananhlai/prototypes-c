@@ -130,7 +130,8 @@ UTEST(lexer, advance_happy) {
 UTEST(analyzer, analyze) {
   char const *src = "class Main {\n"
                     "field int foo;\n"
-                    "static Obj bar;\n";
+                    "static Obj bar;\n"
+                    "}\n";
 
   Lexer lexer = {
       .src = src,
