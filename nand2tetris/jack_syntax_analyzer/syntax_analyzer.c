@@ -339,7 +339,7 @@ size_t rb_len(RingBuffer *rb) {
 }
 
 Token rb_at(RingBuffer *rb, size_t idx) {
-  assert(idx >= 0 && idx <= rb_len(rb));
+  assert(idx >= 0 && idx < rb_len(rb));
   return rb->items[(rb->start + idx) % rb->cap];
 }
 
@@ -384,8 +384,7 @@ TokenStream *stream_create(Lexer *lexer) {
 // Mark the current position in the buffer so that it can be reset with
 // `stream_rewind`.
 void stream_mark(TokenStream *s) {
-  size_t idx = rb_len(s->buf);
-  arrput(s->marks, idx);
+  arrput(s->marks, s->buf_cur);
 }
 
 void stream_commit(TokenStream *s) { arrpop(s->marks); }
@@ -403,7 +402,9 @@ int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {
       return lexer_advance(s->lexer, arena, out, out_err);
     }
 
-    *out = rb_pop_front(s->buf);
+    Token tok = rb_pop_front(s->buf);
+    if (out != nullptr)
+      *out = tok;
     return 0;
   }
 
@@ -415,7 +416,9 @@ int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {
     rb_push_back(s->buf, tok);
   }
 
-  *out = rb_at(s->buf, s->buf_cur);
+  if (out != nullptr)
+    *out = rb_at(s->buf, s->buf_cur);
+  s->buf_cur++;
   return 0;
 }
 
@@ -571,18 +574,8 @@ int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
   }
   analyzer_print(sa, symbol_tag, tok.val);
 
-  while (true) {
-    if (analyzer_peek_token(sa, &tok, out_err) != 0) {
-      return 1;
-    }
-    // TODO: improve token buffering mechanism & add rewind.
-    if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
-      break;
-    }
-
-    if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
-      return 1;
-    }
+  if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
+    return 1;
   }
 
   if (analyzer_read_kind(sa, TK_RCURLY, &tok, out_err) != 0) {

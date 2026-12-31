@@ -23,8 +23,7 @@ tasks:
           echo "usage: task run -- <file.c...> [args...]" >&2
           exit 1
         fi
-        bin=$(mktemp /tmp/crun.XXXXXX)
-        trap 'rm -f "$bin"' EXIT
+        bin='/tmp/a.out'
         clang-22 -std=c23 -Wall -Wextra -Wpedantic -g3 -O0 \
           -fsanitize=address,undefined -fno-omit-frame-pointer \
           -Wformat=2 -fno-builtin "${srcs[@]}" -o "$bin"
