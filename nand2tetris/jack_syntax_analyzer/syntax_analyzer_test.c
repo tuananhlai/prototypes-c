@@ -89,6 +89,18 @@ UTEST(lexer, advance_happy) {
               },
           .expected_tokens_len = 14,
       },
+      {
+          .name = "should ignore line comments and whitespaces",
+          .src = "  var     char foo;//this is a comment",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_VAR, "var"},
+                  {TK_CHAR, "char"},
+                  {TK_IDENT, "foo"},
+                  {TK_SEMICOLON, ";"},
+              },
+          .expected_tokens_len = 4,
+      },
   };
 
   struct ActualTokens {
