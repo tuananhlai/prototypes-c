@@ -278,16 +278,28 @@ static int lexer_read_str_const(Lexer *l, Arena *arena, Token *out,
 }
 
 int lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
-  if (l->cur + 1 < l->src_len && l->src[l->cur] == '/' &&
-      l->src[l->cur + 1] == '/') {
-    l->cur = l->cur + 2;
+  if (l->cur + 1 < l->src_len && l->src[l->cur] == '/') {
+    if (l->src[l->cur + 1] == '/') {
+      l->cur += 2;
 
-    while (l->cur < l->src_len) {
-      if (l->src[l->cur] == '\n') {
+      while (l->cur < l->src_len) {
+        if (l->src[l->cur] == '\n') {
+          l->cur++;
+          break;
+        }
         l->cur++;
-        break;
       }
-      l->cur++;
+    } else if (l->src[l->cur + 1] == '*') {
+      l->cur += 2;
+
+      while (l->cur < l->src_len) {
+        if (l->cur + 1 < l->src_len && l->src[l->cur] == '*' &&
+            l->src[l->cur + 1] == '/') {
+          l->cur += 2;
+          break;
+        }
+        l->cur++;
+      }
     }
   }
   while (l->cur < l->src_len && isspace(l->src[l->cur])) {

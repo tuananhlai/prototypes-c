@@ -101,6 +101,19 @@ UTEST(lexer, advance_happy) {
               },
           .expected_tokens_len = 4,
       },
+      {
+          .name = "should ignore multiline comments",
+          .src = "let flag/*multiline\ncomment\nexample\n*/ = false;",
+          .expected_tokens =
+              (Token const[]){
+                  {TK_LET, "let"},
+                  {TK_IDENT, "flag"},
+                  {TK_EQ, "="},
+                  {TK_FALSE, "false"},
+                  {TK_SEMICOLON, ";"},
+              },
+          .expected_tokens_len = 5,
+      },
   };
 
   struct ActualTokens {
