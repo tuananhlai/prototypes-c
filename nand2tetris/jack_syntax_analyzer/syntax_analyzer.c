@@ -162,12 +162,6 @@ typedef struct {
   size_t cur;
 } Lexer;
 
-typedef struct {
-  Token *items;
-  size_t count;
-  size_t capacity;
-} TokenList;
-
 static char *arena_strndup(Arena *arena, char const *s, size_t n) {
   char *dup = arena_alloc(arena, n + 1);
   if (n > 0) {
@@ -320,6 +314,7 @@ int lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
 }
 
 typedef struct {
+  // TODO: grow the buffer dynamically.
   Token items[10];
   size_t start;
   size_t end;
@@ -346,7 +341,7 @@ Token rb_at(RingBuffer *rb, size_t idx) {
 void rb_push_back(RingBuffer *rb, Token tok) {
   assert(rb_len(rb) < rb->cap);
   rb->items[rb->end] = tok;
-  rb->end++;
+  rb->end = (rb->end + 1) % rb->cap;
 }
 
 Token rb_pop_front(RingBuffer *rb) {
@@ -383,11 +378,20 @@ TokenStream *stream_create(Lexer *lexer) {
 
 // Mark the current position in the buffer so that it can be reset with
 // `stream_rewind`.
-void stream_mark(TokenStream *s) {
-  arrput(s->marks, s->buf_cur);
-}
+void stream_mark(TokenStream *s) { arrput(s->marks, s->buf_cur); }
 
-void stream_commit(TokenStream *s) { arrpop(s->marks); }
+void stream_commit(TokenStream *s) {
+  arrpop(s->marks);
+  if (arrlen(s->marks) == 0) {
+    // when there is no mark left, we know that we don't
+    // have to go back and read previous data. Therefore, we
+    // can safely remove all data before the current position.
+    for (size_t i = 0; i < s->buf_cur; i++) {
+      rb_pop_front(s->buf);
+    }
+    s->buf_cur = 0;
+  }
+}
 
 // Reset the buffer's current position to the latest checkpoint so that we
 // can read data after that checkpoint again.
@@ -433,21 +437,10 @@ typedef struct {
   Arena *arena;
 } SyntaxAnalyzer;
 
-static int analyzer_read_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
-  return stream_next(sa->stream, sa->arena, out, out_err);
-}
-
-static int analyzer_peek_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
-  stream_mark(sa->stream);
-  int retval = stream_next(sa->stream, sa->arena, out, out_err);
-  stream_rewind(sa->stream);
-  return retval;
-}
-
 static int analyzer_read_kind(SyntaxAnalyzer *sa, TokenKind expected_kind,
                               Token *out, Error *out_err) {
   Token tok = {0};
-  if (analyzer_read_token(sa, &tok, out_err) != 0) {
+  if (stream_next(sa->stream, sa->arena, &tok, out_err) != 0) {
     return 1;
   }
   if (tok.kind != expected_kind) {
@@ -459,6 +452,13 @@ static int analyzer_read_kind(SyntaxAnalyzer *sa, TokenKind expected_kind,
     *out = tok;
   }
   return 0;
+}
+
+static int analyzer_peek_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
+  stream_mark(sa->stream);
+  int retval = stream_next(sa->stream, sa->arena, out, out_err);
+  stream_rewind(sa->stream);
+  return retval;
 }
 
 static char const *keyword_tag = "keyword";
@@ -476,6 +476,7 @@ static void analyzer_print(SyntaxAnalyzer *sa, char const *tag_name,
 int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<type>");
   Token tok = {0};
+  stream_mark(sa->stream);
   if (analyzer_peek_token(sa, &tok, out_err) != 0) {
     return 1;
   }
@@ -484,7 +485,7 @@ int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
     return error_set(out_err, ERR_PARSE, (SourceLoc){0},
                      "unexpected token '%s'", tok.val);
   }
-  if (analyzer_read_token(sa, nullptr, out_err) != 0) {
+  if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0) {
     return 1;
   }
 
@@ -517,7 +518,7 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
                      tok.val);
   }
 
-  if (analyzer_read_token(sa, nullptr, out_err) != 0) {
+  if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0) {
     return 1;
   }
   analyzer_print(sa, keyword_tag, tok.val);
@@ -539,7 +540,7 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
       break;
     }
 
-    if (analyzer_read_token(sa, nullptr, out_err) != 0) {
+    if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0) {
       return 1;
     }
 
