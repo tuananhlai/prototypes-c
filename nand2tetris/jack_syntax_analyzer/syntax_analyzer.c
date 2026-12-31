@@ -3,9 +3,12 @@
 #include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #define ARENA_IMPLEMENTATION
 #include "../../arena.h"
+#define STB_DS_IMPLEMENTATION
+#include "../../stb_ds.h"
 
 typedef struct {
   size_t file_id;
@@ -317,18 +320,110 @@ int lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
 }
 
 typedef struct {
-  Deque *buffer;
+  Token items[10];
+  size_t start;
+  size_t end;
+  size_t cap;
+} RingBuffer;
 
-  Lexer *l;
+RingBuffer *rb_create() {
+  RingBuffer *rb = malloc(sizeof(*rb));
+  *rb = (RingBuffer){
+      .cap = 10,
+  };
+  return rb;
+}
+
+size_t rb_len(RingBuffer *rb) {
+  return (rb->end - rb->start + rb->cap) % rb->cap;
+}
+
+Token rb_at(RingBuffer *rb, size_t idx) {
+  assert(idx >= 0 && idx <= rb_len(rb));
+  return rb->items[(rb->start + idx) % rb->cap];
+}
+
+void rb_push_back(RingBuffer *rb, Token tok) {
+  assert(rb_len(rb) < rb->cap);
+  rb->items[rb->end] = tok;
+  rb->end++;
+}
+
+Token rb_pop_front(RingBuffer *rb) {
+  assert(rb_len(rb) > 0);
+  Token retval = rb->items[rb->start];
+  rb->start = (rb->start + 1) % rb->cap;
+  return retval;
+}
+
+void rb_clear(RingBuffer *rb) {
+  rb->start = 0;
+  rb->end = 0;
+}
+
+void rb_destroy(RingBuffer *rb) { free(rb); }
+
+typedef struct {
+  RingBuffer *buf;
+  // Index of the next item from the buffer to be read.
+  size_t buf_cur;
+
+  Lexer *lexer;
+  size_t *marks;
 } TokenStream;
 
-void stream_mark(TokenStream *s) {}
+TokenStream *stream_create(Lexer *lexer) {
+  TokenStream *s = malloc(sizeof(*s));
+  s->buf = rb_create();
+  s->buf_cur = 0;
+  s->lexer = lexer;
+  s->marks = nullptr;
+  return s;
+}
 
-void stream_commit(TokenStream *s) {}
+// Mark the current position in the buffer so that it can be reset with
+// `stream_rewind`.
+void stream_mark(TokenStream *s) {
+  size_t idx = rb_len(s->buf);
+  arrput(s->marks, idx);
+}
 
-void stream_rewind(TokenStream *s) {}
+void stream_commit(TokenStream *s) { arrpop(s->marks); }
 
-int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {}
+// Reset the buffer's current position to the latest checkpoint so that we
+// can read data after that checkpoint again.
+void stream_rewind(TokenStream *s) {
+  size_t marked_idx = arrpop(s->marks);
+  s->buf_cur = marked_idx;
+}
+
+int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {
+  if (arrlen(s->marks) == 0) {
+    if (rb_len(s->buf) == 0) {
+      return lexer_advance(s->lexer, arena, out, out_err);
+    }
+
+    *out = rb_pop_front(s->buf);
+    return 0;
+  }
+
+  if (s->buf_cur == rb_len(s->buf)) {
+    Token tok = {0};
+    if (lexer_advance(s->lexer, arena, &tok, out_err) != 0) {
+      return 1;
+    }
+    rb_push_back(s->buf, tok);
+  }
+
+  *out = rb_at(s->buf, s->buf_cur);
+  return 0;
+}
+
+void stream_destroy(TokenStream *s) {
+  arrfree(s->marks);
+  rb_destroy(s->buf);
+  free(s);
+}
 
 typedef struct {
   TokenStream *stream;
@@ -336,36 +431,14 @@ typedef struct {
 } SyntaxAnalyzer;
 
 static int analyzer_read_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
-  if (sa->buf.valid) {
-    if (out != nullptr) {
-      *out = sa->buf.token;
-    }
-    sa->buf.valid = false;
-    return 0;
-  }
-
-  Token tok = {0};
-  int res = lexer_advance(sa->l, sa->arena, &tok, out_err);
-  if (res == 0 && out != nullptr) {
-    *out = tok;
-  }
-  return res;
+  return stream_next(sa->stream, sa->arena, out, out_err);
 }
 
 static int analyzer_peek_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
-  if (sa->buf.valid) {
-    *out = sa->buf.token;
-    return 0;
-  }
-
-  Token tok = {0};
-  if (lexer_advance(sa->l, sa->arena, &tok, out_err) != 0) {
-    return 1;
-  }
-  sa->buf.valid = true;
-  sa->buf.token = tok;
-  *out = tok;
-  return 0;
+  stream_mark(sa->stream);
+  int retval = stream_next(sa->stream, sa->arena, out, out_err);
+  stream_rewind(sa->stream);
+  return retval;
 }
 
 static int analyzer_read_kind(SyntaxAnalyzer *sa, TokenKind expected_kind,

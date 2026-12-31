@@ -137,15 +137,17 @@ UTEST(analyzer, analyze) {
       .src = src,
       .src_len = strlen(src),
   };
+  TokenStream *stream = stream_create(&lexer);
   Arena arena = {0};
   SyntaxAnalyzer sa = {
       .arena = &arena,
-      .l = &lexer,
+      .stream = stream,
   };
   Error err = {0};
   int res = analyzer_analyze_class(&sa, &err);
   ASSERT_EQ_MSG(res, 0, err.message);
   arena_free(&arena);
+  stream_destroy(stream);
 }
 
 UTEST_MAIN()
