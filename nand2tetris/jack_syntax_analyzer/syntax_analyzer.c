@@ -316,29 +316,6 @@ int lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
                    cur_char);
 }
 
-struct node {
-  Token val;
-  struct node *next;
-  struct node *prev;
-};
-
-typedef struct {
-  struct node *head;
-  struct node *end;
-} Deque;
-
-Deque *deque_create() {}
-
-void deque_push_front(Deque *d) {}
-
-void deque_push_back(Deque *d) {}
-
-void deque_pop_front(Deque *d) {}
-
-void deque_pop_back(Deque *d) {}
-
-void deque_free(Deque *d) {}
-
 typedef struct {
   Deque *buffer;
 
@@ -351,17 +328,11 @@ void stream_commit(TokenStream *s) {}
 
 void stream_rewind(TokenStream *s) {}
 
-int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {
-  
-}
+int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {}
 
 typedef struct {
-  Lexer *l;
+  TokenStream *stream;
   Arena *arena;
-  struct {
-    Token token;
-    bool valid;
-  } buf;
 } SyntaxAnalyzer;
 
 static int analyzer_read_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
