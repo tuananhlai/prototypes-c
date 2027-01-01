@@ -375,11 +375,6 @@ Token rb_pop_front(RingBuffer *rb) {
   return retval;
 }
 
-void rb_clear(RingBuffer *rb) {
-  rb->start = 0;
-  rb->end = 0;
-}
-
 void rb_destroy(RingBuffer *rb) { free(rb); }
 
 typedef struct {
@@ -461,7 +456,7 @@ typedef struct {
   Arena *arena;
 } SyntaxAnalyzer;
 
-static int analyzer_read_kind(SyntaxAnalyzer *sa, TokenKind expected_kind,
+static int analyzer_must_read(SyntaxAnalyzer *sa, TokenKind expected_kind,
                               Token *out, Error *out_err) {
   Token tok = {0};
   if (stream_next(sa->stream, sa->arena, &tok, out_err) != 0) {
@@ -498,9 +493,7 @@ static void analyzer_print(SyntaxAnalyzer *sa, char const *tag_name,
 }
 
 int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<type>");
   Token tok = {0};
-  stream_mark(sa->stream);
   if (analyzer_peek_token(sa, &tok, out_err) != 0) {
     return 1;
   }
@@ -526,7 +519,6 @@ int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
     assert(false && "unreachable state");
   }
 
-  puts("</type>");
   return 0;
 }
 
@@ -551,7 +543,7 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
     return 1;
   }
 
-  if (analyzer_read_kind(sa, TK_IDENT, &tok, out_err) != 0) {
+  if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0) {
     return 1;
   }
   analyzer_print(sa, identifier_tag, tok.val);
@@ -568,42 +560,115 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
       return 1;
     }
 
-    if (analyzer_read_kind(sa, TK_IDENT, &tok, out_err) != 0) {
+    if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0) {
       return 1;
     }
     analyzer_print(sa, identifier_tag, tok.val);
   }
 
-  if (analyzer_read_kind(sa, TK_SEMICOLON, nullptr, out_err) != 0) {
+  if (analyzer_must_read(sa, TK_SEMICOLON, nullptr, out_err) != 0) {
     return 1;
   }
   puts("</classVarDec>");
   return 0;
 }
 
+int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<subroutineDec>");
+  Token tok = {0};
+  if (analyzer_peek_token(sa, &tok, out_err) != 0)
+    return 1;
+  if (tok.kind != TK_CONSTRUCTOR && tok.kind != TK_FUNCTION &&
+      tok.kind != TK_METHOD)
+    return error_set(out_err, ERR_PARSE, (SourceLoc){0},
+                     "unexpected token: expected 'constructor', 'function' or "
+                     "'method'; got '%s'",
+                     tok.val);
+
+  if (stream_next(sa->stream, sa->arena, &tok, out_err) != 0)
+    return 1;
+  analyzer_print(sa, keyword_tag, tok.val);
+
+  if (analyzer_peek_token(sa, &tok, out_err) != 0)
+    return 1;
+  if (tok.kind == TK_VOID) {
+    if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0)
+      return 1;
+
+    analyzer_print(sa, keyword_tag, tok.val);
+  } else if (analyzer_analyze_type(sa, out_err) != 0)
+    return 1;
+
+  if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0)
+    return 1;
+  analyzer_print(sa, identifier_tag, tok.val);
+
+  if (analyzer_must_read(sa, TK_LPAREN, &tok, out_err) != 0)
+    return 1;
+  analyzer_print(sa, symbol_tag, tok.val);
+
+  if (analyzer_must_read(sa, TK_RPAREN, &tok, out_err) != 0)
+    return 1;
+  analyzer_print(sa, symbol_tag, tok.val);
+
+  if (analyzer_must_read(sa, TK_LCURLY, &tok, out_err) != 0)
+    return 1;
+  analyzer_print(sa, symbol_tag, tok.val);
+
+  if (analyzer_must_read(sa, TK_RCURLY, &tok, out_err) != 0)
+    return 1;
+  analyzer_print(sa, symbol_tag, tok.val);
+
+  puts("</subroutineDec>");
+  return 0;
+}
+
 int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<class>");
   Token tok = {0};
-  if (analyzer_read_kind(sa, TK_CLASS, &tok, out_err) != 0) {
+  if (analyzer_must_read(sa, TK_CLASS, &tok, out_err) != 0) {
     return 1;
   }
   analyzer_print(sa, keyword_tag, tok.val);
 
-  if (analyzer_read_kind(sa, TK_IDENT, &tok, out_err) != 0) {
+  if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0) {
     return 1;
   }
   analyzer_print(sa, identifier_tag, tok.val);
 
-  if (analyzer_read_kind(sa, TK_LCURLY, &tok, out_err) != 0) {
+  if (analyzer_must_read(sa, TK_LCURLY, &tok, out_err) != 0) {
     return 1;
   }
   analyzer_print(sa, symbol_tag, tok.val);
 
-  if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
-    return 1;
+  while (true) {
+    if (analyzer_peek_token(sa, &tok, out_err) != 0) {
+      return 1;
+    }
+    if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
+      break;
+    }
+
+    if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
+      return 1;
+    }
   }
 
-  if (analyzer_read_kind(sa, TK_RCURLY, &tok, out_err) != 0) {
+  while (true) {
+    if (analyzer_peek_token(sa, &tok, out_err) != 0) {
+      return 1;
+    }
+    if (tok.kind != TK_CONSTRUCTOR && tok.kind != TK_FUNCTION &&
+        tok.kind != TK_METHOD) {
+      break;
+    }
+
+    if (analyzer_analyze_subroutine_dec(sa, out_err) != 0) {
+      return 1;
+    }
+  }
+
+  if (analyzer_must_read(sa, TK_RCURLY, &tok, out_err) != 0) {
     return 1;
   }
   analyzer_print(sa, symbol_tag, tok.val);
