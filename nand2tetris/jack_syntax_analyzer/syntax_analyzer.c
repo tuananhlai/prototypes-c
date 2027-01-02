@@ -500,7 +500,7 @@ static int analyzer_peek(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
   return retval;
 }
 
-int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_expect_type(SyntaxAnalyzer *sa, Error *out_err) {
   Token tok = {0};
   if (analyzer_peek(sa, &tok, out_err) != 0)
     return 1;
@@ -517,7 +517,7 @@ int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
-int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<classVarDec>");
   Token tok = {0};
   if (analyzer_peek(sa, &tok, out_err) != 0)
@@ -532,7 +532,7 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
     return 1;
   analyzer_print(sa, tok);
 
-  if (analyzer_analyze_type(sa, out_err) != 0)
+  if (analyzer_expect_type(sa, out_err) != 0)
     return 1;
 
   if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
@@ -557,11 +557,11 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
-int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<varDec>");
   if (analyzer_expect(sa, TK_VAR, out_err) != 0)
     return 1;
-  if (analyzer_analyze_type(sa, out_err) != 0)
+  if (analyzer_expect_type(sa, out_err) != 0)
     return 1;
   if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
     return 1;
@@ -586,7 +586,7 @@ int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
 }
 
 // TODO: complete expression parsing logic.
-int analyzer_analyze_expression(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_expression(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<expression>");
   if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
     return 1;
@@ -594,7 +594,9 @@ int analyzer_analyze_expression(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
-int analyzer_analyze_let_statement(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err);
+
+static int analyzer_analyze_let_statement(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<letStatement>");
   if (analyzer_expect(sa, TK_LET, out_err) != 0)
     return 1;
@@ -625,7 +627,40 @@ int analyzer_analyze_let_statement(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
-int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_if_statement(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<ifStatement>");
+  if (analyzer_expect(sa, TK_IF, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_LPAREN, out_err) != 0)
+    return 1;
+  if (analyzer_analyze_expression(sa, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_RPAREN, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
+    return 1;
+  if (analyzer_analyze_statements(sa, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
+    return 1;
+  Token tok = {0};
+  if (analyzer_peek(sa, &tok, out_err) != 0)
+    return 1;
+  if (tok.kind == TK_ELSE) {
+    if (analyzer_expect(sa, TK_ELSE, out_err) != 0)
+      return 1;
+    if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
+      return 1;
+    if (analyzer_analyze_statements(sa, out_err) != 0)
+      return 1;
+    if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
+      return 1;
+  }
+  puts("</ifStatement>");
+  return 0;
+}
+
+static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<statements>");
 
   Token tok = {0};
@@ -636,6 +671,9 @@ int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
     if (tok.kind == TK_LET) {
       if (analyzer_analyze_let_statement(sa, out_err) != 0)
         return 1;
+    } else if (tok.kind == TK_IF) {
+      if (analyzer_analyze_if_statement(sa, out_err) != 0)
+        return 1;
     } else {
       break;
     }
@@ -645,7 +683,8 @@ int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
-int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa,
+                                            Error *out_err) {
   puts("<subroutineBody>");
 
   if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
@@ -672,7 +711,7 @@ int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
-int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
+static int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<subroutineDec>");
   Token tok = {0};
   if (analyzer_peek(sa, &tok, out_err) != 0)
@@ -695,7 +734,7 @@ int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
       return 1;
 
     analyzer_print(sa, tok);
-  } else if (analyzer_analyze_type(sa, out_err) != 0)
+  } else if (analyzer_expect_type(sa, out_err) != 0)
     return 1;
 
   if (analyzer_expect(sa, TK_IDENT, out_err) != 0)

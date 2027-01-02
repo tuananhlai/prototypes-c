@@ -162,6 +162,7 @@ UTEST(analyzer, analyze) {
                     "var int i, sum;\n"
                     "let b = x;\n"
                     "let a[x] = x;\n"
+                    "if(x){let c = x;}else{let d = x;}\n"
                     "}\n"
                     "}\n";
   size_t src_len = strlen(src);
