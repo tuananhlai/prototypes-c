@@ -633,13 +633,11 @@ int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
     if (analyzer_peek(sa, &tok, out_err) != 0)
       return 1;
 
-    switch (tok.kind) {
-    case TK_LET:
+    if (tok.kind == TK_LET) {
       if (analyzer_analyze_let_statement(sa, out_err) != 0)
         return 1;
-      continue;
-    default:
-      assert(false && "unknown token while parsing statements");
+    } else {
+      break;
     }
   }
 
