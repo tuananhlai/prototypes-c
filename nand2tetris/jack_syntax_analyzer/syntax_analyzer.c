@@ -2,6 +2,7 @@
 #include <complex.h>
 #include <ctype.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -457,7 +458,30 @@ typedef struct {
   TokenStream *stream;
   char const *src;
   size_t src_len;
+  // Indent of output XML text.
+  uint32_t indent_lvl;
 } SyntaxAnalyzer;
+
+static void analyzer_print_indent(SyntaxAnalyzer *sa) {
+  for (uint32_t i = 0; i < sa->indent_lvl; i++) {
+    putchar(' ');
+    putchar(' ');
+  }
+}
+
+// Print an XML open tag, then increase the indent level for subsequent printing.
+static void analyzer_open_tag(SyntaxAnalyzer *sa, char const *tag) {
+  analyzer_print_indent(sa);
+  printf("<%s>\n", tag);
+  sa->indent_lvl++;
+}
+
+// Decrease the indent level for subsequent printing, then print an XML close tag.
+static void analyzer_close_tag(SyntaxAnalyzer *sa, char const *tag) {
+  sa->indent_lvl--;
+  analyzer_print_indent(sa);
+  printf("</%s>\n", tag);
+}
 
 static void analyzer_print(SyntaxAnalyzer *sa, Token tok) {
   char const *tag = nullptr;
@@ -474,6 +498,7 @@ static void analyzer_print(SyntaxAnalyzer *sa, Token tok) {
   else
     assert(false && "unknown token kind");
 
+  analyzer_print_indent(sa);
   printf("<%s> %.*s </%s>\n", tag, (int)tok.len, sa->src + tok.offset, tag);
 }
 
@@ -518,7 +543,7 @@ static int analyzer_expect_type(SyntaxAnalyzer *sa, Error *out_err) {
 }
 
 static int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<classVarDec>");
+  analyzer_open_tag(sa, "classVarDec");
   Token tok = {0};
   if (analyzer_peek(sa, &tok, out_err) != 0)
     return 1;
@@ -553,12 +578,12 @@ static int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
 
   if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
     return 1;
-  puts("</classVarDec>");
+  analyzer_close_tag(sa, "classVarDec");
   return 0;
 }
 
 static int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<varDec>");
+  analyzer_open_tag(sa, "varDec");
   if (analyzer_expect(sa, TK_VAR, out_err) != 0)
     return 1;
   if (analyzer_expect_type(sa, out_err) != 0)
@@ -581,23 +606,23 @@ static int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
     return 1;
 
-  puts("</varDec>");
+  analyzer_close_tag(sa, "varDec");
   return 0;
 }
 
 // TODO: complete expression parsing logic.
 static int analyzer_analyze_expression(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<expression>");
+  analyzer_open_tag(sa, "expression");
   if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
     return 1;
-  puts("</expression>");
+  analyzer_close_tag(sa, "expression");
   return 0;
 }
 
 static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err);
 
 static int analyzer_analyze_let_statement(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<letStatement>");
+  analyzer_open_tag(sa, "letStatement");
   if (analyzer_expect(sa, TK_LET, out_err) != 0)
     return 1;
 
@@ -623,12 +648,12 @@ static int analyzer_analyze_let_statement(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
     return 1;
 
-  puts("</letStatement>");
+  analyzer_close_tag(sa, "letStatement");
   return 0;
 }
 
 static int analyzer_analyze_if_statement(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<ifStatement>");
+  analyzer_open_tag(sa, "ifStatement");
   if (analyzer_expect(sa, TK_IF, out_err) != 0)
     return 1;
   if (analyzer_expect(sa, TK_LPAREN, out_err) != 0)
@@ -656,13 +681,13 @@ static int analyzer_analyze_if_statement(SyntaxAnalyzer *sa, Error *out_err) {
     if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
       return 1;
   }
-  puts("</ifStatement>");
+  analyzer_close_tag(sa, "ifStatement");
   return 0;
 }
 
 static int analyzer_analyze_while_statement(SyntaxAnalyzer *sa,
                                             Error *out_err) {
-  puts("<whileStatement>");
+  analyzer_open_tag(sa, "whileStatement");
   if (analyzer_expect(sa, TK_WHILE, out_err) != 0)
     return 1;
   if (analyzer_expect(sa, TK_LPAREN, out_err) != 0)
@@ -677,13 +702,13 @@ static int analyzer_analyze_while_statement(SyntaxAnalyzer *sa,
     return 1;
   if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
     return 1;
-  puts("</whileStatement>");
+  analyzer_close_tag(sa, "whileStatement");
   return 0;
 }
 
 static int analyzer_analyze_return_statement(SyntaxAnalyzer *sa,
                                              Error *out_err) {
-  puts("<returnStatement>");
+  analyzer_open_tag(sa, "returnStatement");
   if (analyzer_expect(sa, TK_RETURN, out_err) != 0)
     return 1;
 
@@ -697,12 +722,12 @@ static int analyzer_analyze_return_statement(SyntaxAnalyzer *sa,
 
   if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
     return 1;
-  puts("</returnStatement>");
+  analyzer_close_tag(sa, "returnStatement");
   return 0;
 }
 
 static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<statements>");
+  analyzer_open_tag(sa, "statements");
 
   Token tok = {0};
   while (true) {
@@ -726,13 +751,13 @@ static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
     }
   }
 
-  puts("</statements>");
+  analyzer_close_tag(sa, "statements");
   return 0;
 }
 
 static int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa,
                                             Error *out_err) {
-  puts("<subroutineBody>");
+  analyzer_open_tag(sa, "subroutineBody");
 
   if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
     return 1;
@@ -754,12 +779,12 @@ static int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa,
   if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
     return 1;
 
-  puts("</subroutineBody>");
+  analyzer_close_tag(sa, "subroutineBody");
   return 0;
 }
 
 static int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<subroutineDec>");
+  analyzer_open_tag(sa, "subroutineDec");
   Token tok = {0};
   if (analyzer_peek(sa, &tok, out_err) != 0)
     return 1;
@@ -796,12 +821,12 @@ static int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_analyze_subroutine_body(sa, out_err) != 0)
     return 1;
 
-  puts("</subroutineDec>");
+  analyzer_close_tag(sa, "subroutineDec");
   return 0;
 }
 
 int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
-  puts("<class>");
+  analyzer_open_tag(sa, "class");
   Token tok = {0};
   if (analyzer_expect(sa, TK_CLASS, out_err) != 0)
     return 1;
@@ -835,6 +860,6 @@ int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
 
   if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
     return 1;
-  puts("</class>");
+  analyzer_close_tag(sa, "class");
   return 0;
 }
