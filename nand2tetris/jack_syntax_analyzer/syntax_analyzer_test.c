@@ -157,7 +157,9 @@ UTEST(analyzer, analyze) {
   char const *src = "class Main {\n"
                     "field int foo;\n"
                     "static char bar;\n"
-                    "function void main(){}\n"
+                    "function void main(){\n"
+                    "var Array a;\n"
+                    "}\n"
                     "}\n";
   size_t src_len = strlen(src);
 

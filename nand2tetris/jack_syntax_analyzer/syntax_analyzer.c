@@ -557,6 +557,50 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
+int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<varDec>");
+  if (analyzer_expect(sa, TK_VAR, out_err) != 0)
+    return 1;
+  if (analyzer_analyze_type(sa, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
+    return 1;
+
+  Token tok = {0};
+  while (true) {
+    if (analyzer_peek(sa, &tok, out_err) != 0)
+      return 1;
+    if (tok.kind != TK_COMMA)
+      break;
+    if (analyzer_expect(sa, TK_COMMA, out_err) != 0)
+      return 1;
+    if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
+      return 1;
+  }
+
+  if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
+    return 1;
+
+  puts("</varDec>");
+  return 0;
+}
+
+int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<subroutineBody>");
+
+  if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
+    return 1;
+
+  if (analyzer_analyze_var_dec(sa, out_err) != 0)
+    return 1;
+
+  if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
+    return 1;
+
+  puts("</subroutineBody>");
+  return 0;
+}
+
 int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<subroutineDec>");
   Token tok = {0};
@@ -592,10 +636,7 @@ int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_expect(sa, TK_RPAREN, out_err) != 0)
     return 1;
 
-  if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
-    return 1;
-
-  if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
+  if (analyzer_analyze_subroutine_body(sa, out_err) != 0)
     return 1;
 
   puts("</subroutineDec>");
