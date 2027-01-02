@@ -463,35 +463,33 @@ static void analyzer_print(SyntaxAnalyzer *sa, Token tok) {
   char const *tag = nullptr;
   if (tok.kind == TK_IDENT)
     tag = "identifier";
-  else if (tok.kind == TK_INT_CONST) {
+  else if (tok.kind == TK_INT_CONST)
     tag = "integerConstant";
-  } else if (tok.kind == TK_STR_CONST) {
+  else if (tok.kind == TK_STR_CONST)
     tag = "stringConstant";
-  } else if (is_symbol(tok.kind)) {
+  else if (is_symbol(tok.kind))
     tag = "symbol";
-  } else if (is_keyword(tok.kind)) {
+  else if (is_keyword(tok.kind))
     tag = "keyword";
-  } else {
+  else
     assert(false && "unknown token kind");
-  }
 
   printf("<%s> %.*s </%s>\n", tag, (int)tok.len, sa->src + tok.offset, tag);
 }
 
+// Return 0 and print the current token if its kind is `expected_kind`. Return
+// non-zero value and populate out_err otherwise.
 static int analyzer_expect(SyntaxAnalyzer *sa, TokenKind expected_kind,
-                              Token *out, Error *out_err) {
+                           Error *out_err) {
   Token tok = {0};
-  if (stream_next(sa->stream, &tok, out_err) != 0) {
+  if (stream_next(sa->stream, &tok, out_err) != 0)
     return 1;
-  }
-  if (tok.kind != expected_kind) {
+  if (tok.kind != expected_kind)
     return error_set(out_err, ERR_PARSE, (SourceLoc){0},
                      "unexpected token: expected %d, got %d", expected_kind,
                      tok.kind);
-  }
-  if (out != nullptr) {
-    *out = tok;
-  }
+  analyzer_print(sa, tok);
+
   return 0;
 }
 
@@ -504,18 +502,15 @@ static int analyzer_peek(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
 
 int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
   Token tok = {0};
-  if (analyzer_peek(sa, &tok, out_err) != 0) {
+  if (analyzer_peek(sa, &tok, out_err) != 0)
     return 1;
-  }
   if (tok.kind != TK_INT && tok.kind != TK_CHAR && tok.kind != TK_BOOLEAN &&
-      tok.kind != TK_IDENT) {
+      tok.kind != TK_IDENT)
     return error_set(out_err, ERR_PARSE, (SourceLoc){0},
                      "unexpected token '%.*s'", (int)tok.len,
                      sa->src + tok.offset);
-  }
-  if (stream_next(sa->stream, nullptr, out_err) != 0) {
+  if (stream_next(sa->stream, nullptr, out_err) != 0)
     return 1;
-  }
 
   analyzer_print(sa, tok);
 
@@ -525,51 +520,39 @@ int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
 int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<classVarDec>");
   Token tok = {0};
-  if (analyzer_peek(sa, &tok, out_err) != 0) {
+  if (analyzer_peek(sa, &tok, out_err) != 0)
     return 1;
-  }
-  if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
+  if (tok.kind != TK_STATIC && tok.kind != TK_FIELD)
     return error_set(
         out_err, ERR_PARSE, (SourceLoc){0},
         "unexpected token: expected 'static' or 'field', got '%.*s'",
         (int)tok.len, sa->src + tok.offset);
-  }
 
-  if (stream_next(sa->stream, nullptr, out_err) != 0) {
+  if (stream_next(sa->stream, nullptr, out_err) != 0)
     return 1;
-  }
   analyzer_print(sa, tok);
 
-  if (analyzer_analyze_type(sa, out_err) != 0) {
+  if (analyzer_analyze_type(sa, out_err) != 0)
     return 1;
-  }
 
-  if (analyzer_expect(sa, TK_IDENT, &tok, out_err) != 0) {
+  if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
     return 1;
-  }
-  analyzer_print(sa, tok);
 
   while (true) {
-    if (analyzer_peek(sa, &tok, out_err) != 0) {
+    if (analyzer_peek(sa, &tok, out_err) != 0)
       return 1;
-    }
-    if (tok.kind != TK_COMMA) {
+    if (tok.kind != TK_COMMA)
       break;
-    }
 
-    if (stream_next(sa->stream, nullptr, out_err) != 0) {
+    if (stream_next(sa->stream, nullptr, out_err) != 0)
       return 1;
-    }
 
-    if (analyzer_expect(sa, TK_IDENT, &tok, out_err) != 0) {
+    if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
       return 1;
-    }
-    analyzer_print(sa, tok);
   }
 
-  if (analyzer_expect(sa, TK_SEMICOLON, nullptr, out_err) != 0) {
+  if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
     return 1;
-  }
   puts("</classVarDec>");
   return 0;
 }
@@ -600,25 +583,20 @@ int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
   } else if (analyzer_analyze_type(sa, out_err) != 0)
     return 1;
 
-  if (analyzer_expect(sa, TK_IDENT, &tok, out_err) != 0)
+  if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
     return 1;
-  analyzer_print(sa, tok);
 
-  if (analyzer_expect(sa, TK_LPAREN, &tok, out_err) != 0)
+  if (analyzer_expect(sa, TK_LPAREN, out_err) != 0)
     return 1;
-  analyzer_print(sa, tok);
 
-  if (analyzer_expect(sa, TK_RPAREN, &tok, out_err) != 0)
+  if (analyzer_expect(sa, TK_RPAREN, out_err) != 0)
     return 1;
-  analyzer_print(sa, tok);
 
-  if (analyzer_expect(sa, TK_LCURLY, &tok, out_err) != 0)
+  if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
     return 1;
-  analyzer_print(sa, tok);
 
-  if (analyzer_expect(sa, TK_RCURLY, &tok, out_err) != 0)
+  if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
     return 1;
-  analyzer_print(sa, tok);
 
   puts("</subroutineDec>");
   return 0;
@@ -627,52 +605,38 @@ int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
 int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<class>");
   Token tok = {0};
-  if (analyzer_expect(sa, TK_CLASS, &tok, out_err) != 0) {
+  if (analyzer_expect(sa, TK_CLASS, out_err) != 0)
     return 1;
-  }
-  analyzer_print(sa, tok);
 
-  if (analyzer_expect(sa, TK_IDENT, &tok, out_err) != 0) {
+  if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
     return 1;
-  }
-  analyzer_print(sa, tok);
 
-  if (analyzer_expect(sa, TK_LCURLY, &tok, out_err) != 0) {
+  if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
     return 1;
-  }
-  analyzer_print(sa, tok);
 
   while (true) {
-    if (analyzer_peek(sa, &tok, out_err) != 0) {
+    if (analyzer_peek(sa, &tok, out_err) != 0)
       return 1;
-    }
-    if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
+    if (tok.kind != TK_STATIC && tok.kind != TK_FIELD)
       break;
-    }
 
-    if (analyzer_analyze_class_var_dec(sa, out_err) != 0) {
+    if (analyzer_analyze_class_var_dec(sa, out_err) != 0)
       return 1;
-    }
   }
 
   while (true) {
-    if (analyzer_peek(sa, &tok, out_err) != 0) {
+    if (analyzer_peek(sa, &tok, out_err) != 0)
       return 1;
-    }
     if (tok.kind != TK_CONSTRUCTOR && tok.kind != TK_FUNCTION &&
-        tok.kind != TK_METHOD) {
+        tok.kind != TK_METHOD)
       break;
-    }
 
-    if (analyzer_analyze_subroutine_dec(sa, out_err) != 0) {
+    if (analyzer_analyze_subroutine_dec(sa, out_err) != 0)
       return 1;
-    }
   }
 
-  if (analyzer_expect(sa, TK_RCURLY, &tok, out_err) != 0) {
+  if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
     return 1;
-  }
-  analyzer_print(sa, tok);
   puts("</class>");
   return 0;
 }
