@@ -585,13 +585,86 @@ int analyzer_analyze_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
+// TODO: complete expression parsing logic.
+int analyzer_analyze_expression(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<expression>");
+  if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
+    return 1;
+  puts("</expression>");
+  return 0;
+}
+
+int analyzer_analyze_let_statement(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<letStatement>");
+  if (analyzer_expect(sa, TK_LET, out_err) != 0)
+    return 1;
+
+  if (analyzer_expect(sa, TK_IDENT, out_err) != 0)
+    return 1;
+
+  Token tok = {0};
+  if (analyzer_peek(sa, &tok, out_err) != 0)
+    return 1;
+  if (tok.kind == TK_LBRACKET) {
+    if (analyzer_expect(sa, TK_LBRACKET, out_err) != 0)
+      return 1;
+    if (analyzer_analyze_expression(sa, out_err) != 0)
+      return 1;
+    if (analyzer_expect(sa, TK_RBRACKET, out_err) != 0)
+      return 1;
+  }
+
+  if (analyzer_expect(sa, TK_EQ, out_err) != 0)
+    return 1;
+  if (analyzer_analyze_expression(sa, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
+    return 1;
+
+  puts("</letStatement>");
+  return 0;
+}
+
+int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
+  puts("<statements>");
+
+  Token tok = {0};
+  while (true) {
+    if (analyzer_peek(sa, &tok, out_err) != 0)
+      return 1;
+
+    switch (tok.kind) {
+    case TK_LET:
+      if (analyzer_analyze_let_statement(sa, out_err) != 0)
+        return 1;
+      continue;
+    default:
+      assert(false && "unknown token while parsing statements");
+    }
+  }
+
+  puts("</statements>");
+  return 0;
+}
+
 int analyzer_analyze_subroutine_body(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<subroutineBody>");
 
   if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
     return 1;
 
-  if (analyzer_analyze_var_dec(sa, out_err) != 0)
+  Token tok = {0};
+  while (true) {
+    if (analyzer_peek(sa, &tok, out_err) != 0)
+      return 1;
+    if (tok.kind != TK_VAR)
+      break;
+
+    if (analyzer_analyze_var_dec(sa, out_err) != 0)
+      return 1;
+  }
+
+  if (analyzer_analyze_statements(sa, out_err) != 0)
     return 1;
 
   if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)

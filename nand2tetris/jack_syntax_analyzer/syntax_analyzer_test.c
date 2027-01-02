@@ -159,6 +159,9 @@ UTEST(analyzer, analyze) {
                     "static char bar;\n"
                     "function void main(){\n"
                     "var Array a;\n"
+                    "var int i, sum;\n"
+                    "let b = x;\n"
+                    "let a[x] = x;\n"
                     "}\n"
                     "}\n";
   size_t src_len = strlen(src);
