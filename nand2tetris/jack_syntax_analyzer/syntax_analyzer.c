@@ -127,7 +127,8 @@ static bool is_identifier_char(char c) { return isalnum(c) || c == '_'; }
 
 typedef struct {
   TokenKind kind;
-  char const *val;
+  size_t offset;
+  size_t len;
 } Token;
 
 typedef enum {
@@ -162,15 +163,6 @@ typedef struct {
   size_t cur;
 } Lexer;
 
-static char *arena_strndup(Arena *arena, char const *s, size_t n) {
-  char *dup = arena_alloc(arena, n + 1);
-  if (n > 0) {
-    memcpy(dup, s, n);
-  }
-  dup[n] = '\0';
-  return dup;
-}
-
 static int lexer_read_keyword(Lexer *l, Token *out) {
   assert(l->cur < l->src_len);
   assert(is_keyword_char(l->src[l->cur]));
@@ -192,7 +184,8 @@ static int lexer_read_keyword(Lexer *l, Token *out) {
 
   *out = (Token){
       .kind = kind,
-      .val = keywords[kind],
+      .offset = l->cur,
+      .len = tok_offset_end - l->cur,
   };
   l->cur = tok_offset_end;
   return 0;
@@ -206,13 +199,12 @@ static int lexer_read_symbol(Lexer *l, Token *out) {
     return 1;
   }
 
-  *out = (Token){.kind = kind, .val = symbols[kind]};
+  *out = (Token){.kind = kind, .offset = l->cur, .len = 1};
   l->cur++;
   return 0;
 }
 
-static int lexer_read_int_const(Lexer *l, Arena *arena, Token *out,
-                                Error *out_err) {
+static int lexer_read_int_const(Lexer *l, Token *out, Error *out_err) {
   assert(l->cur < l->src_len);
   assert(isdigit(l->src[l->cur]));
 
@@ -229,13 +221,14 @@ static int lexer_read_int_const(Lexer *l, Arena *arena, Token *out,
   size_t len = tok_offset_end - l->cur;
   *out = (Token){
       .kind = TK_INT_CONST,
-      .val = arena_strndup(arena, l->src + l->cur, len),
+      .offset = l->cur,
+      .len = len,
   };
   l->cur = tok_offset_end;
   return 0;
 }
 
-static void lexer_read_ident(Lexer *l, Arena *arena, Token *out) {
+static void lexer_read_ident(Lexer *l, Token *out) {
   assert(l->cur < l->src_len);
   assert(is_identifier_char(l->src[l->cur]));
 
@@ -247,13 +240,13 @@ static void lexer_read_ident(Lexer *l, Arena *arena, Token *out) {
   size_t len = tok_offset_end - l->cur;
   *out = (Token){
       .kind = TK_IDENT,
-      .val = arena_strndup(arena, l->src + l->cur, len),
+      .offset = l->cur,
+      .len = len,
   };
   l->cur = tok_offset_end;
 }
 
-static int lexer_read_str_const(Lexer *l, Arena *arena, Token *out,
-                                Error *out_err) {
+static int lexer_read_str_const(Lexer *l, Token *out, Error *out_err) {
   assert(l->cur < l->src_len);
   assert(l->src[l->cur] == '"');
 
@@ -271,13 +264,14 @@ static int lexer_read_str_const(Lexer *l, Arena *arena, Token *out,
       tok_offset_end - l->cur - 1; // exclude '"' character at either end
   *out = (Token){
       .kind = TK_STR_CONST,
-      .val = arena_strndup(arena, l->src + l->cur + 1, len),
+      .offset = l->cur + 1,
+      .len = len,
   };
   l->cur = tok_offset_end + 1; // skip the end '"' character.
   return 0;
 }
 
-int lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
+int lexer_advance(Lexer *l, Token *out, Error *out_err) {
   if (l->cur + 1 < l->src_len && l->src[l->cur] == '/') {
     if (l->src[l->cur + 1] == '/') {
       l->cur += 2;
@@ -321,15 +315,15 @@ int lexer_advance(Lexer *l, Arena *arena, Token *out, Error *out_err) {
   }
 
   if (isdigit(cur_char)) {
-    return lexer_read_int_const(l, arena, out, out_err);
+    return lexer_read_int_const(l, out, out_err);
   }
 
   if (cur_char == '"') {
-    return lexer_read_str_const(l, arena, out, out_err);
+    return lexer_read_str_const(l, out, out_err);
   }
 
   if (is_identifier_char(cur_char)) {
-    lexer_read_ident(l, arena, out);
+    lexer_read_ident(l, out);
     return 0;
   }
 
@@ -419,10 +413,10 @@ void stream_rewind(TokenStream *s) {
   s->buf_cur = marked_idx;
 }
 
-int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {
+int stream_next(TokenStream *s, Token *out, Error *out_err) {
   if (arrlen(s->marks) == 0) {
     if (rb_len(s->buf) == 0) {
-      return lexer_advance(s->lexer, arena, out, out_err);
+      return lexer_advance(s->lexer, out, out_err);
     }
 
     Token tok = rb_pop_front(s->buf);
@@ -433,7 +427,7 @@ int stream_next(TokenStream *s, Arena *arena, Token *out, Error *out_err) {
 
   if (s->buf_cur == rb_len(s->buf)) {
     Token tok = {0};
-    if (lexer_advance(s->lexer, arena, &tok, out_err) != 0) {
+    if (lexer_advance(s->lexer, &tok, out_err) != 0) {
       return 1;
     }
     rb_push_back(s->buf, tok);
@@ -453,13 +447,14 @@ void stream_destroy(TokenStream *s) {
 
 typedef struct {
   TokenStream *stream;
-  Arena *arena;
+  char const *src;
+  size_t src_len;
 } SyntaxAnalyzer;
 
 static int analyzer_must_read(SyntaxAnalyzer *sa, TokenKind expected_kind,
                               Token *out, Error *out_err) {
   Token tok = {0};
-  if (stream_next(sa->stream, sa->arena, &tok, out_err) != 0) {
+  if (stream_next(sa->stream, &tok, out_err) != 0) {
     return 1;
   }
   if (tok.kind != expected_kind) {
@@ -475,7 +470,7 @@ static int analyzer_must_read(SyntaxAnalyzer *sa, TokenKind expected_kind,
 
 static int analyzer_peek_token(SyntaxAnalyzer *sa, Token *out, Error *out_err) {
   stream_mark(sa->stream);
-  int retval = stream_next(sa->stream, sa->arena, out, out_err);
+  int retval = stream_next(sa->stream, out, out_err);
   stream_rewind(sa->stream);
   return retval;
 }
@@ -487,9 +482,10 @@ static char const *intconst_tag = "integerConstant";
 static char const *strconst_tag = "stringConstant";
 
 static void analyzer_print(SyntaxAnalyzer *sa, char const *tag_name,
-                           char const *tag_val) {
-  (void)sa;
-  printf("<%s> %s </%s>\n", tag_name, tag_val, tag_name);
+                           Token tok) {
+  assert(tok.offset + tok.len <= sa->src_len);
+  printf("<%s> %.*s </%s>\n", tag_name, (int)tok.len, sa->src + tok.offset,
+         tag_name);
 }
 
 int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
@@ -500,9 +496,10 @@ int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
   if (tok.kind != TK_INT && tok.kind != TK_CHAR && tok.kind != TK_BOOLEAN &&
       tok.kind != TK_IDENT) {
     return error_set(out_err, ERR_PARSE, (SourceLoc){0},
-                     "unexpected token '%s'", tok.val);
+                     "unexpected token '%.*s'", (int)tok.len,
+                     sa->src + tok.offset);
   }
-  if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0) {
+  if (stream_next(sa->stream, nullptr, out_err) != 0) {
     return 1;
   }
 
@@ -510,10 +507,10 @@ int analyzer_analyze_type(SyntaxAnalyzer *sa, Error *out_err) {
   case TK_INT:
   case TK_CHAR:
   case TK_BOOLEAN:
-    analyzer_print(sa, keyword_tag, tok.val);
+    analyzer_print(sa, keyword_tag, tok);
     break;
   case TK_IDENT:
-    analyzer_print(sa, identifier_tag, tok.val);
+    analyzer_print(sa, identifier_tag, tok);
     break;
   default:
     assert(false && "unreachable state");
@@ -529,15 +526,16 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
     return 1;
   }
   if (tok.kind != TK_STATIC && tok.kind != TK_FIELD) {
-    return error_set(out_err, ERR_PARSE, (SourceLoc){0},
-                     "unexpected token: expected 'static' or 'field', got '%s'",
-                     tok.val);
+    return error_set(
+        out_err, ERR_PARSE, (SourceLoc){0},
+        "unexpected token: expected 'static' or 'field', got '%.*s'",
+        (int)tok.len, sa->src + tok.offset);
   }
 
-  if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0) {
+  if (stream_next(sa->stream, nullptr, out_err) != 0) {
     return 1;
   }
-  analyzer_print(sa, keyword_tag, tok.val);
+  analyzer_print(sa, keyword_tag, tok);
 
   if (analyzer_analyze_type(sa, out_err) != 0) {
     return 1;
@@ -546,7 +544,7 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0) {
     return 1;
   }
-  analyzer_print(sa, identifier_tag, tok.val);
+  analyzer_print(sa, identifier_tag, tok);
 
   while (true) {
     if (analyzer_peek_token(sa, &tok, out_err) != 0) {
@@ -556,14 +554,14 @@ int analyzer_analyze_class_var_dec(SyntaxAnalyzer *sa, Error *out_err) {
       break;
     }
 
-    if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0) {
+    if (stream_next(sa->stream, nullptr, out_err) != 0) {
       return 1;
     }
 
     if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0) {
       return 1;
     }
-    analyzer_print(sa, identifier_tag, tok.val);
+    analyzer_print(sa, identifier_tag, tok);
   }
 
   if (analyzer_must_read(sa, TK_SEMICOLON, nullptr, out_err) != 0) {
@@ -582,42 +580,42 @@ int analyzer_analyze_subroutine_dec(SyntaxAnalyzer *sa, Error *out_err) {
       tok.kind != TK_METHOD)
     return error_set(out_err, ERR_PARSE, (SourceLoc){0},
                      "unexpected token: expected 'constructor', 'function' or "
-                     "'method'; got '%s'",
-                     tok.val);
+                     "'method'; got '%.*s'",
+                     (int)tok.len, sa->src + tok.offset);
 
-  if (stream_next(sa->stream, sa->arena, &tok, out_err) != 0)
+  if (stream_next(sa->stream, &tok, out_err) != 0)
     return 1;
-  analyzer_print(sa, keyword_tag, tok.val);
+  analyzer_print(sa, keyword_tag, tok);
 
   if (analyzer_peek_token(sa, &tok, out_err) != 0)
     return 1;
   if (tok.kind == TK_VOID) {
-    if (stream_next(sa->stream, sa->arena, nullptr, out_err) != 0)
+    if (stream_next(sa->stream, nullptr, out_err) != 0)
       return 1;
 
-    analyzer_print(sa, keyword_tag, tok.val);
+    analyzer_print(sa, keyword_tag, tok);
   } else if (analyzer_analyze_type(sa, out_err) != 0)
     return 1;
 
   if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0)
     return 1;
-  analyzer_print(sa, identifier_tag, tok.val);
+  analyzer_print(sa, identifier_tag, tok);
 
   if (analyzer_must_read(sa, TK_LPAREN, &tok, out_err) != 0)
     return 1;
-  analyzer_print(sa, symbol_tag, tok.val);
+  analyzer_print(sa, symbol_tag, tok);
 
   if (analyzer_must_read(sa, TK_RPAREN, &tok, out_err) != 0)
     return 1;
-  analyzer_print(sa, symbol_tag, tok.val);
+  analyzer_print(sa, symbol_tag, tok);
 
   if (analyzer_must_read(sa, TK_LCURLY, &tok, out_err) != 0)
     return 1;
-  analyzer_print(sa, symbol_tag, tok.val);
+  analyzer_print(sa, symbol_tag, tok);
 
   if (analyzer_must_read(sa, TK_RCURLY, &tok, out_err) != 0)
     return 1;
-  analyzer_print(sa, symbol_tag, tok.val);
+  analyzer_print(sa, symbol_tag, tok);
 
   puts("</subroutineDec>");
   return 0;
@@ -629,17 +627,17 @@ int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_must_read(sa, TK_CLASS, &tok, out_err) != 0) {
     return 1;
   }
-  analyzer_print(sa, keyword_tag, tok.val);
+  analyzer_print(sa, keyword_tag, tok);
 
   if (analyzer_must_read(sa, TK_IDENT, &tok, out_err) != 0) {
     return 1;
   }
-  analyzer_print(sa, identifier_tag, tok.val);
+  analyzer_print(sa, identifier_tag, tok);
 
   if (analyzer_must_read(sa, TK_LCURLY, &tok, out_err) != 0) {
     return 1;
   }
-  analyzer_print(sa, symbol_tag, tok.val);
+  analyzer_print(sa, symbol_tag, tok);
 
   while (true) {
     if (analyzer_peek_token(sa, &tok, out_err) != 0) {
@@ -671,7 +669,7 @@ int analyzer_analyze_class(SyntaxAnalyzer *sa, Error *out_err) {
   if (analyzer_must_read(sa, TK_RCURLY, &tok, out_err) != 0) {
     return 1;
   }
-  analyzer_print(sa, symbol_tag, tok.val);
+  analyzer_print(sa, symbol_tag, tok);
   puts("</class>");
   return 0;
 }
