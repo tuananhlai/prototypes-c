@@ -660,6 +660,47 @@ static int analyzer_analyze_if_statement(SyntaxAnalyzer *sa, Error *out_err) {
   return 0;
 }
 
+static int analyzer_analyze_while_statement(SyntaxAnalyzer *sa,
+                                            Error *out_err) {
+  puts("<whileStatement>");
+  if (analyzer_expect(sa, TK_WHILE, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_LPAREN, out_err) != 0)
+    return 1;
+  if (analyzer_analyze_expression(sa, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_RPAREN, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_LCURLY, out_err) != 0)
+    return 1;
+  if (analyzer_analyze_statements(sa, out_err) != 0)
+    return 1;
+  if (analyzer_expect(sa, TK_RCURLY, out_err) != 0)
+    return 1;
+  puts("</whileStatement>");
+  return 0;
+}
+
+static int analyzer_analyze_return_statement(SyntaxAnalyzer *sa,
+                                             Error *out_err) {
+  puts("<returnStatement>");
+  if (analyzer_expect(sa, TK_RETURN, out_err) != 0)
+    return 1;
+
+  Token tok = {0};
+  if (analyzer_peek(sa, &tok, out_err) != 0)
+    return 1;
+  if (tok.kind != TK_SEMICOLON) {
+    if (analyzer_analyze_expression(sa, out_err) != 0)
+      return 1;
+  }
+
+  if (analyzer_expect(sa, TK_SEMICOLON, out_err) != 0)
+    return 1;
+  puts("</returnStatement>");
+  return 0;
+}
+
 static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
   puts("<statements>");
 
@@ -673,6 +714,12 @@ static int analyzer_analyze_statements(SyntaxAnalyzer *sa, Error *out_err) {
         return 1;
     } else if (tok.kind == TK_IF) {
       if (analyzer_analyze_if_statement(sa, out_err) != 0)
+        return 1;
+    } else if (tok.kind == TK_WHILE) {
+      if (analyzer_analyze_while_statement(sa, out_err) != 0)
+        return 1;
+    } else if (tok.kind == TK_RETURN) {
+      if (analyzer_analyze_return_statement(sa, out_err) != 0)
         return 1;
     } else {
       break;

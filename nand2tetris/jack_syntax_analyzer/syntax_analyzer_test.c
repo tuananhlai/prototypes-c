@@ -163,6 +163,8 @@ UTEST(analyzer, analyze) {
                     "let b = x;\n"
                     "let a[x] = x;\n"
                     "if(x){let c = x;}else{let d = x;}\n"
+                    "while(x){let i = x; return x;}\n"
+                    "return;\n"
                     "}\n"
                     "}\n";
   size_t src_len = strlen(src);
